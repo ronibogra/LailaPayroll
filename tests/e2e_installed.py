@@ -1133,6 +1133,7 @@ def main():
          must_not=None)
     r = page(s, "/https", must="119.148.7.150:8443")
     ok("new name / address: 119.148.7.150" in r.text, "public IP needs a new certificate - shown")
+    post(s, "/https/settings", {"names": "", "outside_shown": "1", "outside_only": "1"}, must="Saved", must_not=None)
     der = requests.get(BASE + "/https/ca.crt", timeout=30).content           # no login needed
     ok(der[:1] == b"\x30", "CA certificate download (DER)")
     ok(b"certutil -addstore" in requests.get(BASE + "/https/install-ca.bat", timeout=30).content, "installer .bat")
