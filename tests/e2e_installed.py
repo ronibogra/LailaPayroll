@@ -1127,10 +1127,12 @@ def main():
     ok(requests.get(BASE + "/m", headers=out, timeout=30, allow_redirects=False).status_code in (200, 303),
        "from the internet: mobile attendance works")
     ok(requests.get(BASE + "/https/ca.crt", headers=out, timeout=30).status_code == 200, "from the internet: CA download")
-    post(s, "/https/settings", {"names": "119.148.7.150", "outside_shown": "1"}, must="Saved")
+    post(s, "/https/settings", {"names": "119.148.7.150", "outside_shown": "1"}, must="Saved", must_not=None)
     ok(s.get(BASE + "/employees", headers=out, timeout=30).status_code == 200, "guard can be switched off")
-    post(s, "/https/settings", {"names": "119.148.7.150", "outside_shown": "1", "outside_only": "1"}, must="Saved")
+    post(s, "/https/settings", {"names": "119.148.7.150", "outside_shown": "1", "outside_only": "1"}, must="Saved",
+         must_not=None)
     r = page(s, "/https", must="119.148.7.150:8443")
+    ok("new name / address: 119.148.7.150" in r.text, "public IP needs a new certificate - shown")
     der = requests.get(BASE + "/https/ca.crt", timeout=30).content           # no login needed
     ok(der[:1] == b"\x30", "CA certificate download (DER)")
     ok(b"certutil -addstore" in requests.get(BASE + "/https/install-ca.bat", timeout=30).content, "installer .bat")
