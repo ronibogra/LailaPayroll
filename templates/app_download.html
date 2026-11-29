@@ -1,0 +1,18 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LAILA Punch - Android app</title><link rel="icon" href="/brand/logo.png?v={{ brand.logo_version }}"><link rel="stylesheet" href="/static/css/style.css"></head>
+<body><div class="m-wrap">
+<div class="m-head"><img src="/brand/logo.png?v={{ brand.logo_version }}" alt="LG"><div><b>LAILA Punch</b><div class="hint" style="margin:0">Android app for mobile attendance</div></div></div>
+{% if has_apk %}
+<div class="panel" style="text-align:center">
+<a class="btn" href="/app/LailaPunch.apk" style="display:block;font-size:18px;padding:14px">⬇ Download the app ({{ '%.1f'|format(size_mb) }} MB)</a>
+<p class="hint">Version {{ version }}</p></div>
+<div class="panel"><h3>Install</h3><ol style="padding-left:18px;line-height:1.6">
+<li>Tap <b>Download</b>, then open <b>LailaPunch.apk</b> (in the notification or in <i>Files → Downloads</i>).</li>
+<li>If the phone asks, allow <b>Install unknown apps</b> for Chrome / Files, then go back and tap <b>Install</b>.</li>
+<li>Open <b>LAILA Punch</b> and allow <b>Camera</b> and <b>Location</b>.</li>
+<li>Server address: <b>{{ server }}</b> (or the address HR gives you for outside the office) → <b>Connect</b>.</li>
+<li>The first time, tap <b>Trust</b> for the payroll server. Then log in with your Employee ID and PIN / password.</li>
+</ol><p class="hint">Updates: download and install again over the old app - your login stays.</p></div>
+{% else %}<div class="alert err">The Android app is not included in this installation. Download LailaPunch.apk from the SPhere Payroll release page.</div>{% endif %}
+<p class="hint" style="text-align:center">SPhere Payroll · {{ settings.developer_credit }}</p>
+</div></body></html>

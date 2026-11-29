@@ -1115,6 +1115,12 @@ def main():
 
     step("HTTPS: local certificate authority, trusted chain, HTTP -> HTTPS for people, machines stay on HTTP")
     page(s, "/https", must="Valid until")
+    r = requests.get(BASE + "/app", timeout=30)                             # public download page
+    ok(r.status_code == 200 and "Download the app" in r.text, f"Android app page: {r.text[:300]}")
+    r = requests.get(BASE + "/app/LailaPunch.apk", timeout=60)
+    ok(r.status_code == 200 and r.content[:2] == b"PK" and len(r.content) > 50000, "Android app (APK) download")
+    ok(requests.get(BASE + "/app/qr.svg", timeout=30).text.lstrip().startswith("<?xml"), "QR code for the app page")
+    page(s, "/https", must="LAILA Punch")
     der = requests.get(BASE + "/https/ca.crt", timeout=30).content           # no login needed
     ok(der[:1] == b"\x30", "CA certificate download (DER)")
     ok(b"certutil -addstore" in requests.get(BASE + "/https/install-ca.bat", timeout=30).content, "installer .bat")

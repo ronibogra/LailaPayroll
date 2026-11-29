@@ -7,6 +7,10 @@
 </table></div>
 <p class="hint">You are on <b>{{ 'HTTPS' if on_https else 'HTTP' }}</b> now. The machines push punches over plain HTTP - that keeps working when HTTPS is switched on for people.</p></div>
 
+<div class="panel" id="android"><h3>Android app - LAILA Punch</h3>
+<div style="display:flex;gap:20px;align-items:center;flex-wrap:wrap"><img src="/app/qr.svg" alt="QR" style="width:170px;height:170px;border:1px solid #e3e6eb;border-radius:8px;background:#fff">
+<div><p>Employees scan this QR code with the phone camera (in the office Wi-Fi) - or open <b>http://{{ host }}:{{ port }}/app</b> - and install the app.</p>
+<p class="hint">In the app they type the server address <b>{{ host }}</b> (or your outside address, e.g. a Cloudflare name) and tap <b>Trust</b> once. Camera, GPS, leave requests and payslips work like on the mobile page. Print this QR on a notice board: <a href="/app" target="_blank">download page</a>.</p></div></div></div>
 <div class="grid2">
 <div class="panel"><h3>1. Remove the browser warning (once per PC / phone)</h3>
 <p class="hint">The server has its own small certificate authority. Install it once and the browser shows the padlock with no warning - also when the server's IP address changes later.</p>

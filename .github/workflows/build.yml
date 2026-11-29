@@ -9,7 +9,35 @@ permissions:
   contents: write
 
 jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Build LAILA Punch Android app (APK)
+        run: |
+          gradle -p android --no-daemon assembleRelease
+          cp android/app/build/outputs/apk/release/app-release.apk LailaPunch.apk
+          ls -l LailaPunch.apk
+          "$ANDROID_HOME"/build-tools/$(ls "$ANDROID_HOME"/build-tools | sort -V | tail -1)/apksigner verify --print-certs LailaPunch.apk | head -3
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: LailaPunch.apk
+
   windows:
+    needs: android
     runs-on: windows-latest
     timeout-minutes: 60
     defaults:
@@ -29,6 +57,11 @@ jobs:
 
       - name: Unit tests
         run: python -m pytest -q
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk
+          path: static/app
 
       - name: Build LailaPayroll program (PyInstaller)
         run: |
@@ -110,9 +143,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete latest -y --cleanup-tag 2>$null
-          gh release create latest installer\Output\LailaPayroll_Setup.exe `
+          gh release create latest installer\Output\LailaPayroll_Setup.exe static\app\LailaPunch.apk `
             --title "LAILA GROUP Attendance & Payroll - installer (build $env:GITHUB_RUN_NUMBER)" `
-            --notes "Tested on Windows: install, first-time setup, machines, employees, attendance, payroll, payslips, mobile punch, re-install, uninstall. Download LailaPayroll_Setup.exe below and double-click it on the head-office server. Developed by: SPHere - 01617144755"
+            --notes "LailaPunch.apk = Android app for mobile punch (also downloadable from the server: Mobile page / ADMIN - HTTPS). Tested on Windows: install, first-time setup, machines, employees, attendance, payroll, payslips, mobile punch, re-install, uninstall. Download LailaPayroll_Setup.exe below and double-click it on the head-office server. Developed by: SPHere - 01617144755"
           # make sure the release is public (gh can leave it as a draft if publishing races the tag)
           for ($i = 0; $i -lt 5; $i++) {
             gh release edit latest --draft=false 2>$null

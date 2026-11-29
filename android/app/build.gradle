@@ -1,0 +1,41 @@
+plugins {
+    id "com.android.application"
+}
+
+def ks = new Properties()
+file("../keystore/keystore.properties").withInputStream { ks.load(it) }
+def build = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger()
+
+android {
+    namespace "com.sphere.lailapunch"
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.sphere.lailapunch"
+        minSdk 24
+        targetSdk 34
+        versionCode build
+        versionName "4.2." + build
+    }
+
+    signingConfigs {
+        release {
+            storeFile file("../keystore/lailapunch.jks")
+            storePassword ks["storePassword"]
+            keyAlias ks["keyAlias"]
+            keyPassword ks["keyPassword"]
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

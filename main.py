@@ -57,7 +57,7 @@ from timeutil import parse_month as _parse_month
 BASE_DIR = Path(__file__).resolve().parent
 MOBILE_COOKIE = "laila_mobile"
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-OPEN_PATHS = ("/setup", "/static", "/iclock", "/health", "/m", "/brand", "/https/ca")
+OPEN_PATHS = ("/setup", "/static", "/iclock", "/health", "/m", "/brand", "/https/ca", "/app")
 
 Base.metadata.create_all(bind=engine)
 migrate.upgrade(engine, Base.metadata)
@@ -201,7 +201,7 @@ def setup_done(db: Session) -> bool:
     return _state["setup_done"]
 
 
-HTTPS_EXEMPT = ("/iclock", "/health", "/https/ca", "/static")   # machines push over plain HTTP
+HTTPS_EXEMPT = ("/iclock", "/health", "/https/ca", "/static", "/app")   # machines push over plain HTTP
 
 
 def force_https(db=None) -> bool:
@@ -4411,6 +4411,43 @@ def cleanup_settings(photo_required: str = Form(""), user=Depends(page_user), db
     set_setting(db, "mobile_photo_required", "1" if photo_required else "0")
     audit(db, user, "SETTINGS_SAVE", f"mobile punch photo required={bool(photo_required)}")
     return go("/cleanup", msg="Saved")
+
+
+# ------------------------------------------------------------ Android app (LAILA Punch)
+APK_FILE = BASE_DIR / "static" / "app" / "LailaPunch.apk"
+
+
+def _app_url(request: Request) -> str:
+    host = request.url.hostname or maintenance.lan_ips()[0]
+    return f"http://{host}:{settings.port}/app"
+
+
+@app.get("/app", response_class=HTMLResponse)
+def app_page(request: Request):
+    """Public page: download the Android app (scan the QR code on the HTTPS page)."""
+    host = request.url.hostname or maintenance.lan_ips()[0]
+    return templates.TemplateResponse(request, "app_download.html", {
+        "request": request, "has_apk": APK_FILE.exists(), "size_mb": APK_FILE.stat().st_size / 1048576 if APK_FILE.exists() else 0,
+        "server": f"{host}", "https_port": settings.https_port, "version": VERSION})
+
+
+@app.get("/app/LailaPunch.apk")
+def app_apk():
+    if not APK_FILE.exists():
+        raise HTTPException(404, "The Android app is not in this installation")
+    return FileResponse(APK_FILE, media_type="application/vnd.android.package-archive", filename="LailaPunch.apk")
+
+
+@app.get("/app/qr.svg")
+def app_qr(request: Request, url: str = ""):
+    from reportlab.graphics import renderSVG
+    from reportlab.graphics.barcode import qr
+    from reportlab.graphics.shapes import Drawing
+    w = qr.QrCodeWidget(url[:300] or _app_url(request), barLevel="M")
+    w.barWidth = w.barHeight = 220
+    d = Drawing(220, 220)
+    d.add(w)
+    return Response(renderSVG.drawToString(d), media_type="image/svg+xml")
 
 
 # ------------------------------------------------------------ HTTPS
