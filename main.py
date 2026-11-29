@@ -216,6 +216,46 @@ def force_https(db=None) -> bool:
     return _state["force_https"]
 
 
+OUTSIDE_OK = ("/m/", "/static/", "/brand/", "/app", "/https/ca", "/health")
+
+
+def outside_mobile_only() -> bool:
+    if "outside_mobile_only" not in _state:
+        db = SessionLocal()
+        try:
+            _state["outside_mobile_only"] = get_setting(db, "outside_mobile_only", default="1") == "1"
+        finally:
+            db.close()
+    return _state["outside_mobile_only"]
+
+
+def from_outside(request: Request) -> bool:
+    """True for a request from the internet (public IP, or through a Cloudflare tunnel); office LAN / VPN = False."""
+    import ipaddress
+    host = request.client.host if request.client else ""
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    if ip.is_loopback:
+        return bool(request.headers.get("cf-connecting-ip"))          # cloudflared runs on the server itself
+    return not (ip.is_private or ip.is_link_local)
+
+
+@app.middleware("http")
+async def outside_guard(request: Request, call_next):
+    """With the HTTPS port opened to the internet: from outside only mobile attendance (and the app download) work;
+    the full program (logins, salaries, settings) stays inside the office network."""
+    path = request.url.path
+    if (path != "/m" and not path.startswith(OUTSIDE_OK) and from_outside(request) and outside_mobile_only()):
+        return HTMLResponse('<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">'
+                            '<link rel="stylesheet" href="/static/css/style.css"><body class="login-page"><div class="login-card">'
+                            '<img src="/brand/logo.png" alt=""><h1>Office network only</h1><p class="hint">From outside the '
+                            'office only <b>mobile attendance</b> can be used.</p><a class="btn" href="/m">Mobile attendance</a>'
+                            '</div></body>', status_code=403)
+    return await call_next(request)
+
+
 @app.middleware("http")
 async def https_redirect(request: Request, call_next):
     """With 'Use HTTPS' on, office PCs opening http://server:port/... are sent to https://server:https_port/...
@@ -4458,7 +4498,8 @@ def https_page(request: Request, user=Depends(page_user), db: Session = Depends(
     host = request.url.hostname or maintenance.lan_ips()[0]
     return render(request, "https.html", user, info=info, host=host, port=settings.port, https_port=settings.https_port,
                   on_https=request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https",
-                  force=force_https(db), names="\n".join(maintenance.extra_names()), ips=maintenance.lan_ips())
+                  force=force_https(db), names="\n".join(maintenance.extra_names()), ips=maintenance.lan_ips(),
+                  name_list=maintenance.extra_names(), outside_only=outside_mobile_only())
 
 
 @app.get("/https/ca.crt")
@@ -4483,8 +4524,8 @@ def https_ca_bat(request: Request):
 
 
 @app.post("/https/settings")
-def https_settings(request: Request, force: str = Form(""), names: str = Form(""), user=Depends(page_user),
-                   db: Session = Depends(get_db)):
+def https_settings(request: Request, force: str = Form(""), names: str = Form(""), outside_only: str = Form(""),
+                   outside_shown: str = Form(""), user=Depends(page_user), db: Session = Depends(get_db)):
     need(user, "backup.manage")
     on_https = request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https"
     if force and not on_https:
@@ -4499,7 +4540,11 @@ def https_settings(request: Request, force: str = Form(""), names: str = Form(""
     maintenance.set_extra_names(clean[:20])
     set_setting(db, "force_https", "1" if force else "0")
     _state["force_https"] = bool(force)
-    audit(db, user, "HTTPS_SETTINGS", f"force={bool(force)} names={','.join(clean) or '-'}")
+    if outside_shown:
+        set_setting(db, "outside_mobile_only", "1" if outside_only else "0")
+        _state["outside_mobile_only"] = bool(outside_only)
+    audit(db, user, "HTTPS_SETTINGS", f"force={bool(force)} names={','.join(clean) or '-'} "
+                                      f"outside_mobile_only={outside_mobile_only()}")
     if clean != old_names:
         return go("/https", msg="Saved. The new names need a new server certificate - click 'Make new certificate & "
                                 "restart' below")

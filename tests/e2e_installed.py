@@ -1121,6 +1121,16 @@ def main():
     ok(r.status_code == 200 and r.content[:2] == b"PK" and len(r.content) > 50000, "Android app (APK) download")
     ok(requests.get(BASE + "/app/qr.svg", timeout=30).text.lstrip().startswith("<?xml"), "QR code for the app page")
     page(s, "/https", must="LAILA Punch")
+    out = {"CF-Connecting-IP": "203.0.113.7"}                               # a request from the internet
+    r = s.get(BASE + "/employees", headers=out, timeout=30)
+    ok(r.status_code == 403 and "Office network only" in r.text, "from the internet: no full program")
+    ok(requests.get(BASE + "/m", headers=out, timeout=30, allow_redirects=False).status_code in (200, 303),
+       "from the internet: mobile attendance works")
+    ok(requests.get(BASE + "/https/ca.crt", headers=out, timeout=30).status_code == 200, "from the internet: CA download")
+    post(s, "/https/settings", {"names": "119.148.7.150", "outside_shown": "1"}, must="Saved")
+    ok(s.get(BASE + "/employees", headers=out, timeout=30).status_code == 200, "guard can be switched off")
+    post(s, "/https/settings", {"names": "119.148.7.150", "outside_shown": "1", "outside_only": "1"}, must="Saved")
+    r = page(s, "/https", must="119.148.7.150:8443")
     der = requests.get(BASE + "/https/ca.crt", timeout=30).content           # no login needed
     ok(der[:1] == b"\x30", "CA certificate download (DER)")
     ok(b"certutil -addstore" in requests.get(BASE + "/https/install-ca.bat", timeout=30).content, "installer .bat")

@@ -166,7 +166,7 @@ public class MainActivity extends Activity {
 
         TextView hint = new TextView(this);
         hint.setText("Mobile attendance for LAILA GROUP.\n\nType the address of the payroll server - ask HR / IT. "
-                + "Examples:\n• 192.168.9.20  (in the office Wi-Fi)\n• punch.lailagroup.com  (from anywhere)");
+                + "Examples:\n• 192.168.9.20  (in the office Wi-Fi)\n• 119.148.7.150:8443  (from anywhere)");
         hint.setTextSize(15);
         hint.setPadding(0, dp(8), 0, dp(12));
         box.addView(hint, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
@@ -396,11 +396,21 @@ public class MainActivity extends Activity {
         final Uri u = Uri.parse(server());
         new Thread(() -> {
             X509Certificate ca = null;
-            String[] tries = {"http://" + u.getHost() + ":8585/https/ca.crt",
-                    "http://" + u.getHost() + "/https/ca.crt"};
+            int port = u.getPort() > 0 ? u.getPort() : 443;
+            // 1) over the same secure address (works from outside the office: only the HTTPS port is open)
+            // 2) the office HTTP port. The authority is only accepted if it really signed the server's
+            //    certificate, and the user confirms its fingerprint.
+            String[] tries = {"https://" + u.getHost() + ":" + port + "/https/ca.crt",
+                    "http://" + u.getHost() + ":8585/https/ca.crt"};
             for (String t : tries) {
                 try {
                     HttpURLConnection c = (HttpURLConnection) new URL(t).openConnection();
+                    if (c instanceof HttpsURLConnection) {
+                        SSLContext ctx = SSLContext.getInstance("TLS");
+                        ctx.init(null, new TrustManager[]{acceptAny()}, null);
+                        ((HttpsURLConnection) c).setSSLSocketFactory(ctx.getSocketFactory());
+                        ((HttpsURLConnection) c).setHostnameVerifier((h, sess) -> true);
+                    }
                     c.setConnectTimeout(6000);
                     c.setReadTimeout(8000);
                     if (c.getResponseCode() == 200) {
@@ -424,7 +434,7 @@ public class MainActivity extends Activity {
                 if (found == null) {
                     askingTrust = false;
                     showSetup("The server's certificate is not trusted and its authority could not be downloaded "
-                            + "from " + u.getHost() + ":8585. Use the address HR gave you, or ask IT.");
+                            + "from " + u.getHost() + ". Check the address (e.g. 119.148.7.150:8443) or ask IT.");
                     return;
                 }
                 new AlertDialog.Builder(this)
@@ -505,6 +515,24 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> Toast.makeText(this, "Download failed: " + why, Toast.LENGTH_LONG).show());
             }
         }).start();
+    }
+
+    /** Only for downloading the server's authority before the user has trusted it (checked afterwards). */
+    private static X509TrustManager acceptAny() {
+        return new X509TrustManager() {
+            @Override
+            public void checkClientTrusted(X509Certificate[] chain, String auth) {
+            }
+
+            @Override
+            public void checkServerTrusted(X509Certificate[] chain, String auth) {
+            }
+
+            @Override
+            public X509Certificate[] getAcceptedIssuers() {
+                return new X509Certificate[0];
+            }
+        };
     }
 
     /** Normal phone trust, plus certificates signed by the payroll server's own authority (after "Trust"). */

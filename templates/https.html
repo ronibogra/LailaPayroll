@@ -10,7 +10,8 @@
 <div class="panel" id="android"><h3>Android app - LAILA Punch</h3>
 <div style="display:flex;gap:20px;align-items:center;flex-wrap:wrap"><img src="/app/qr.svg" alt="QR" style="width:170px;height:170px;border:1px solid #e3e6eb;border-radius:8px;background:#fff">
 <div><p>Employees scan this QR code with the phone camera (in the office Wi-Fi) - or open <b>http://{{ host }}:{{ port }}/app</b> - and install the app.</p>
-<p class="hint">In the app they type the server address <b>{{ host }}</b> (or your outside address, e.g. a Cloudflare name) and tap <b>Trust</b> once. Camera, GPS, leave requests and payslips work like on the mobile page. Print this QR on a notice board: <a href="/app" target="_blank">download page</a>.</p></div></div></div>
+{% for n in name_list %}<div style="text-align:center"><img src="/app/qr.svg?url={{ ('https://' ~ n ~ ':' ~ https_port ~ '/app')|urlencode }}" alt="QR" style="width:150px;height:150px;border:1px solid #e3e6eb;border-radius:8px;background:#fff"><div class="hint" style="margin:0">outside: {{ n }}:{{ https_port }}</div></div>{% endfor %}
+<p class="hint">In the app they type the server address <b>{{ host }}</b>{% for n in name_list %} or, from outside, <b>{{ n }}:{{ https_port }}</b>{% endfor %} (or your outside address, e.g. a Cloudflare name) and tap <b>Trust</b> once. Camera, GPS, leave requests and payslips work like on the mobile page. Print this QR on a notice board: <a href="/app" target="_blank">download page</a>.</p></div></div></div>
 <div class="grid2">
 <div class="panel"><h3>1. Remove the browser warning (once per PC / phone)</h3>
 <p class="hint">The server has its own small certificate authority. Install it once and the browser shows the padlock with no warning - also when the server's IP address changes later.</p>
@@ -25,7 +26,8 @@
 <form method="post" action="/https/settings">
 <label class="chk" style="color:inherit"><input type="checkbox" name="force" value="1" {{ 'checked' if force }}> Send office PCs from <b>http://…:{{ port }}</b> to <b>https://…:{{ https_port }}</b> automatically</label>
 <p class="hint">Old bookmarks keep working - they are forwarded. Switch it on only after checking the HTTPS address opens on this PC.</p>
-<label>Extra names for the server (optional, one per line) - e.g. a DNS name like <code>payroll.lailagroup.local</code> or a second IP</label>
+<input type="hidden" name="outside_shown" value="1"><label class="chk" style="color:inherit;margin:8px 0"><input type="checkbox" name="outside_only" value="1" {{ 'checked' if outside_only }}> <b>From the internet only mobile attendance</b> (recommended when port {{ https_port }} is opened on the router: logins, salaries and settings stay inside the office network)</label>
+<label>Public IP / extra names for the server (optional, one per line) - e.g. <code>119.148.7.150</code> when port {{ https_port }} is forwarded on the router - e.g. a DNS name like <code>payroll.lailagroup.local</code> or a second IP</label>
 <textarea name="names" rows="3">{{ names }}</textarea>
 <p><button>Save</button></p></form>
 <h3 style="margin-top:14px">Certificate</h3>
