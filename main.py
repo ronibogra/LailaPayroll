@@ -2451,9 +2451,10 @@ def _dates(start: str, end: str) -> tuple[date, date]:
 def _month_summary(db, emp: Employee, y: int, m: int) -> dict:
     """One employee's month: present, late, absent, weekly holidays, public holidays, leave by type."""
     first, last = month_bounds(y, m)
+    upto = min(last, now_local().date())                 # days still to come are not counted (not "absent")
     rows = db.scalars(select(DailyAttendance).where(DailyAttendance.employee_id == emp.id,
                                                     DailyAttendance.work_date >= first,
-                                                    DailyAttendance.work_date <= last)).all()
+                                                    DailyAttendance.work_date <= upto)).all()
     present_like = ("PRESENT", "LATE", "MISSING_OUT", "OFFDAY_WORK")
     s = {"days": (last - first).days + 1, "processed": len(rows),
          "present": sum(r.status in present_like for r in rows),
@@ -4692,7 +4693,75 @@ def mobile_page(request: Request, db: Session = Depends(get_db)):
                    slips=db.execute(select(PayrollLine, PayrollRun).join(PayrollRun, PayrollRun.id == PayrollLine.run_id)
                                     .where(PayrollLine.employee_id == emp.id, PayrollRun.status == "FINAL")
                                     .order_by(PayrollRun.year.desc(), PayrollRun.month.desc()).limit(12)).all())
+    if emp and ctx.get("tab") == "att":
+        ctx.update(_mobile_month(db, emp, request.query_params.get("month", "")))
     return render(request, "mobile.html", None, emp=emp, punches=mobile.today_punches(db, emp) if emp else [], **ctx)
+
+
+def _mobile_month(db, emp: Employee, month: str) -> dict:
+    """Mobile 'Attendance' tab: one month, every day with in / out times, status and hours."""
+    today = now_local().date()
+    try:
+        y, m = _parse_month(month) if month else (today.year, today.month)
+    except ValueError:
+        y, m = today.year, today.month
+    if (y, m) > (today.year, today.month):
+        y, m = today.year, today.month
+    first, last = month_bounds(y, m)
+    recs = {r.work_date: r for r in db.scalars(select(DailyAttendance).where(
+        DailyAttendance.employee_id == emp.id, DailyAttendance.work_date >= first, DailyAttendance.work_date <= last))}
+    punches = {}                                         # days not processed yet: first / last punch
+    if emp.card_no:
+        for (t,) in db.execute(select(AttendanceLog.punch_time).where(
+                AttendanceLog.card_no == emp.card_no, AttendanceLog.punch_time >= datetime.combine(first, time.min),
+                AttendanceLog.punch_time < datetime.combine(last + timedelta(days=1), time.min))
+                .order_by(AttendanceLog.punch_time)):
+            punches.setdefault(t.date(), []).append(t)
+    leave_names = {}
+    for lv in db.scalars(select(Leave).where(Leave.employee_id == emp.id, Leave.status == "APPROVED",
+                                             Leave.start_date <= last, Leave.end_date >= first)):
+        d = max(lv.start_date, first)
+        while d <= min(lv.end_date, last):
+            leave_names[d] = lv.leave_type.title()
+            d += timedelta(days=1)
+    days = []
+    d = first
+    while d <= last:
+        r, p = recs.get(d), punches.get(d, [])
+        future = d > today
+        t_in = r.in_time if r and r.in_time else (p[0] if p else None)
+        t_out = r.out_time if r and r.out_time else (p[-1] if len(p) > 1 else None)
+        if future:
+            code, label = "", ""
+        elif r is None:
+            code, label = ("P", "Present") if p else ("", "Not processed yet" if d < today else "")
+        elif r.status == "OFFDAY_WORK":
+            code, label = "P", "Worked on " + ("holiday" if r.day_type == "HOLIDAY" else "weekly off")
+        elif r.status in ("PRESENT", "LATE") or (r.status not in ("ABSENT", "LEAVE_PAID", "LEAVE_UNPAID", "MISSING_OUT",
+                                                                    "NOT_EMPLOYED") and t_in):
+            code, label = ("L", f"Late {r.late_minutes} min") if r.late_minutes else ("P", "Present")
+        elif r.status == "MISSING_OUT":
+            code, label = "½", "In only - no out punch"
+        elif r.status in ("LEAVE_PAID", "LEAVE_UNPAID"):
+            code, label = "LV", (leave_names.get(d) or "Leave") + (" (unpaid)" if r.status == "LEAVE_UNPAID" else "")
+        elif r.day_type == "WEEKEND":
+            code, label = "W", "Weekly off"
+        elif r.day_type == "HOLIDAY":
+            code, label = "H", "Holiday"
+        elif r.status == "NOT_EMPLOYED":
+            code, label = "", "Not employed yet"
+        else:
+            code, label = "A", "Absent"
+        if d == today and code == "A":
+            code, label = "", "Today"                    # the day is not over yet
+        hours = round((r.worked_minutes or 0) / 60, 1) if r and r.worked_minutes else None
+        days.append({"d": d, "code": code, "label": label, "in": t_in, "out": t_out, "hours": hours,
+                     "future": future, "today": d == today})
+    prev = first - timedelta(days=1)
+    nxt = last + timedelta(days=1)
+    return {"att_days": days, "att_sum": _month_summary(db, emp, y, m), "att_title": f"{month_name[m]} {y}",
+            "att_prev": f"{prev:%Y-%m}", "att_next": f"{nxt:%Y-%m}" if nxt <= today else "",
+            "att_prev_label": f"{prev:%b}", "att_next_label": f"{nxt:%b}"}
 
 
 @app.post("/m/login")

@@ -974,6 +974,14 @@ def main():
                                            "value": "1000", "notify": "1", "remarks": "Well done"}, must="applied now")
     r = mob.get(HTTPS + "/m", verify=False, timeout=30)
     ok("Congratulations" in r.text and "Well done" in r.text, "employee sees the increment notice on the phone")
+    r = mob.get(HTTPS + "/m?tab=att", verify=False, timeout=30)
+    ok("att-tiles" in r.text and f"{month_name_[today.month]} {today.year}" in r.text and "Weekly off" in r.text,
+       "phone: month attendance with in / out times")
+    prev = (today.replace(day=1) - timedelta(days=1))
+    r = mob.get(HTTPS + f"/m?tab=att&month={prev:%Y-%m}", verify=False, timeout=30)
+    ok(f"{month_name_[prev.month]} {prev.year}" in r.text, "phone: previous month")
+    r = mob.get(HTTPS + "/m?tab=att&month=2099-01", verify=False, timeout=30)
+    ok(f"{month_name_[today.month]} {today.year}" in r.text, "phone: no future months")
     post(s, f"/employees/{kid}/changes", {"kind": "PROMOTION", "effective_date": str(today), "new_designation": "Senior Accountant",
                                           "how": "AMOUNT", "value": "100"}, must="needs a new designation or grade",
          must_not=None)

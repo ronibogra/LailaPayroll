@@ -17,8 +17,25 @@
   {% if msg %}<div class="alert ok">{{ msg }}</div>{% endif %}
   {% for n in notices %}<div class="alert ok">🎉 <b>Congratulations!</b> {% if n.kind == 'PROMOTION' and n.new_designation %}You are promoted to <b>{{ n.new_designation }}</b>{% if n.new_grade %} (grade {{ n.new_grade }}){% endif %}{% if n.new_gross != n.old_gross %} with a salary increment{% endif %}{% else %}Your salary increment is approved{% endif %}{% if n.new_gross != n.old_gross %}: new gross <b>Tk {{ '{:,.0f}'.format(n.new_gross) }}</b> (+Tk {{ '{:,.0f}'.format(n.new_gross - n.old_gross) }}){% endif %}, from <b>{{ n.effective_date.strftime('%d %B %Y') }}</b>.{% if n.remarks %} <i>{{ n.remarks }}</i>{% endif %}</div>{% endfor %}
   <div class="panel" style="text-align:center"><b>{{ emp.full_name }}</b><div class="hint" style="margin:0">{{ emp.employee_code }} · {{ emp.company.name if emp.company }}{{ ' · ' ~ emp.department.name if emp.department }}</div></div>
-  <div class="m-tabs"><a href="/m" class="{{ 'on' if tab != 'leave' }}">Punch</a><a href="/m?tab=leave" class="{{ 'on' if tab == 'leave' }}">Leave</a><a href="/m?tab=pay" class="{{ 'on' if tab == 'pay' }}">Payslip</a></div>
-  {% if tab == 'pay' %}
+  <div class="m-tabs"><a href="/m" class="{{ 'on' if tab not in ('leave', 'pay', 'att') }}">Punch</a><a href="/m?tab=att" class="{{ 'on' if tab == 'att' }}">Attendance</a><a href="/m?tab=leave" class="{{ 'on' if tab == 'leave' }}">Leave</a><a href="/m?tab=pay" class="{{ 'on' if tab == 'pay' }}">Payslip</a></div>
+  {% if tab == 'att' %}
+  {% set s = att_sum %}
+  <div class="panel">
+  <div class="att-nav"><a href="/m?tab=att&month={{ att_prev }}">‹ {{ att_prev_label }}</a><b>{{ att_title }}</b>{% if att_next %}<a href="/m?tab=att&month={{ att_next }}">{{ att_next_label }} ›</a>{% else %}<span></span>{% endif %}</div>
+  <div class="att-tiles">
+  <div class="t-p"><b>{{ s.present }}</b>Present</div><div class="t-l"><b>{{ s.late }}</b>Late</div><div class="t-a"><b>{{ s.absent }}</b>Absent</div>
+  <div class="t-v"><b>{{ s.leave_paid + s.leave_unpaid }}</b>Leave</div><div class="t-w"><b>{{ s.weekend }}</b>Weekly off</div><div class="t-h"><b>{{ s.holiday }}</b>Holiday</div>
+  </div>
+  <p class="hint" style="text-align:center;margin:6px 0 0">Worked {{ s.hours }} h{% if s.ot %} · OT {{ s.ot }} h{% endif %}{% if s.late_min %} · late {{ s.late_min }} min in total{% endif %}</p></div>
+  <div class="panel" style="padding:6px 12px">
+  <div class="att-row att-head"><span>Day</span><span></span><span>In</span><span>Out</span><span>Hours</span></div>
+  {% for x in att_days %}<div class="att-row{{ ' fut' if x.future }}{{ ' tod' if x.today }}" title="{{ x.label }}">
+  <span>{{ x.d.strftime('%a %d') }}</span><span>{% if x.code %}<i class="b b-{{ {'P':'p','L':'l','A':'a','LV':'v','W':'w','H':'h','½':'m'}[x.code] }}">{{ x.code }}</i>{% endif %}</span>
+  <span>{{ x['in'].strftime('%H:%M') if x['in'] else '' }}</span><span>{{ x.out.strftime('%H:%M') if x.out else ('' if x.future or not x['in'] else '—') }}</span>
+  <span>{{ x.hours if x.hours else '' }}</span>
+  {% if x.label and x.code not in ('P', '') %}<div class="att-note">{{ x.label }}</div>{% elif x.today %}<div class="att-note">Today</div>{% endif %}</div>{% endfor %}
+  <p class="hint" style="margin:8px 0">P present · L late · ½ in only · A absent · LV leave · W weekly off · H holiday</p></div>
+  {% elif tab == 'pay' %}
   <div class="panel"><h3>My payslips</h3>
   {% for l, run in slips %}<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #eee">
   <div><b>{{ month_name[run.month] }} {{ run.year }}</b><div class="hint" style="margin:0">Net pay Tk {{ '{:,.0f}'.format(l.net_pay) }} · {{ l.present_days }} days present</div></div>
