@@ -4757,6 +4757,7 @@ def _mobile_month(db, emp: Employee, month: str) -> dict:
         hours = round((r.worked_minutes or 0) / 60, 1) if r and r.worked_minutes else None
         days.append({"d": d, "code": code, "label": label, "in": t_in, "out": t_out, "hours": hours,
                      "future": future, "today": d == today})
+        d += timedelta(days=1)
     prev = first - timedelta(days=1)
     nxt = last + timedelta(days=1)
     return {"att_days": days, "att_sum": _month_summary(db, emp, y, m), "att_title": f"{month_name[m]} {y}",
