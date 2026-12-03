@@ -33,7 +33,13 @@
   <span>{{ x.d.strftime('%a %d') }}</span><span>{% if x.code %}<i class="b b-{{ {'P':'p','L':'l','A':'a','LV':'v','W':'w','H':'h','½':'m'}[x.code] }}">{{ x.code }}</i>{% endif %}</span>
   <span>{{ x['in'].strftime('%H:%M') if x['in'] else '' }}</span><span>{{ x.out.strftime('%H:%M') if x.out else ('' if x.future or not x['in'] else '—') }}</span>
   <span>{{ x.hours if x.hours else '' }}</span>
-  {% if x.label and x.code not in ('P', '') %}<div class="att-note">{{ x.label }}</div>{% elif x.today %}<div class="att-note">Today</div>{% endif %}</div>{% endfor %}
+  {% if x.label and x.code not in ('P', '') %}<div class="att-note">{{ x.label }}</div>{% elif x.today %}<div class="att-note">Today</div>{% endif %}
+  {% if x.req %}<div class="att-note">Missing punch request: {{ {'PENDING':'waiting for HR','APPROVED':'approved','REJECTED':'rejected'}[x.req] }}</div>
+  {% elif x.can_fix %}<details class="att-note att-fix"><summary>Forgot to punch?</summary>
+  <form method="post" action="/m/fix"><input type="hidden" name="day" value="{{ x.d }}">
+  <div class="fix-grid"><label>In <input type="time" name="in_time" value="{{ x['in'].strftime('%H:%M') if x['in'] else '' }}"></label><label>Out <input type="time" name="out_time" value="{{ x.out.strftime('%H:%M') if x.out else '' }}"></label></div>
+  <input name="reason" placeholder="Why? e.g. forgot / machine not working" required minlength="3" style="width:100%">
+  <button style="margin-top:6px">Send to HR</button></form></details>{% endif %}</div>{% endfor %}
   <p class="hint" style="margin:8px 0">P present · L late · ½ in only · A absent · LV leave · W weekly off · H holiday</p></div>
   {% elif tab == 'pay' %}
   <div class="panel"><h3>My payslips</h3>

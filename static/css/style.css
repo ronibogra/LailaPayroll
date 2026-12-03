@@ -155,3 +155,7 @@ details.tbl{margin-top:6px}details.tbl summary{cursor:pointer;color:var(--muted)
 .b{display:inline-block;min-width:26px;text-align:center;font-style:normal;font-weight:700;font-size:13px;padding:2px 6px;border-radius:6px}
 .b-p{background:#e3f6eb;color:#0b7a3e}.b-l{background:#fff1d6;color:#a86400}.b-a{background:#fde8e7;color:#b3261e}.b-v{background:#e5eefc;color:#1a4fa0}
 .b-w{background:#eef0f3;color:#5b6472}.b-h{background:#efe7fb;color:#5b2a9a}.b-m{background:#fff1d6;color:#a86400}
+.att-fix summary{color:#1a4fa0;cursor:pointer;font-weight:600}.att-fix form{margin-top:6px;background:#f7f8fa;border-radius:8px;padding:8px}
+.fix-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:6px}.fix-grid input{width:100%}
+/* long tables scroll inside the screen, so the side-scroll bar is visible without going to the bottom */
+.table-wrap.fit{max-height:calc(100vh - 150px)}

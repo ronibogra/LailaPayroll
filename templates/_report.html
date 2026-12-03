@@ -18,7 +18,7 @@
 {% endmacro %}
 
 {% macro report_table(r, actions=none, empty='Nothing to show.', tag_cols=('status','source','type')) %}
-<div class="table-wrap"><table><tr>{% for c in r.cols %}<th class="{{ 'num' if c.kind in ('num','money','hours') }}">{{ c.label }}</th>{% endfor %}{% if caller %}<th></th>{% endif %}</tr>
+<div class="table-wrap fit"><table><tr>{% for c in r.cols %}<th class="{{ 'num' if c.kind in ('num','money','hours') }}">{{ c.label }}</th>{% endfor %}{% if caller %}<th></th>{% endif %}</tr>
 {% for row in r.rows %}<tr>{% for c in r.cols %}{% set t = c.text(row) %}
 <td class="{{ 'num' if c.kind in ('num','money','hours') }}{{ ' wrap' if c.key in ('detail','message','last_result','remarks','note','present_address','permanent_address') }}">
 {%- if c.link and t and c.link(row) %}<a href="{{ c.link(row) }}">{{ t }}</a>

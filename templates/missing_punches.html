@@ -1,0 +1,25 @@
+{% extends "base.html" %}{% block title %}Missing punches{% endblock %}{% block heading %}Missing punches · {{ month_name[m] }} {{ y }}{% endblock %}
+{% block content %}
+<div class="panel"><form method="get" class="inline"><div><label>Month</label><input type="month" name="month" value="{{ '%04d-%02d'|format(y, m) }}"></div><button class="sec">Show</button></form>
+<p class="hint" style="margin-bottom:0">Employees who forgot to punch ask from the phone (<b>Attendance</b> tab → a day → <i>Forgot to punch?</i>). Approving adds the punch and processes the month again. People who forgot to punch <b>out</b> are listed below too - tick and save.</p></div>
+
+<div class="panel"><h3>Requests from phones ({{ reqs|length }})</h3>
+{% if reqs %}<div class="table-wrap"><table><tr><th>Employee</th><th>Day</th><th>In</th><th>Out</th><th>Why</th><th>Asked</th><th></th></tr>
+{% for r in reqs %}<tr><td>{{ r.employee.employee_code }} {{ r.employee.full_name }}</td><td>{{ r.work_date.strftime('%a %d/%m/%Y') }}</td>
+<td>{{ r.in_time.strftime('%H:%M') if r.in_time else '' }}</td><td>{{ r.out_time.strftime('%H:%M') if r.out_time else '' }}</td><td>{{ r.reason }}</td><td>{{ r.created_at.strftime('%d/%m %H:%M') }}</td>
+<td><form method="post" action="/attendance/requests/{{ r.id }}/approve" class="inline"><button>Approve</button></form> <form method="post" action="/attendance/requests/{{ r.id }}/reject" class="inline"><button class="sec">Reject</button></form></td></tr>{% endfor %}</table></div>
+{% else %}<p class="hint">No open requests.</p>{% endif %}</div>
+
+<form method="post" action="/attendance/missing/out" class="panel"><input type="hidden" name="month" value="{{ '%04d-%02d'|format(y, m) }}">
+<h3>In punch but no out punch ({{ singles|length }})</h3>
+{% if singles %}<p class="hint">The out time is filled with the end of their shift - change it if you know better.</p>
+<div class="table-wrap fit"><table><tr><th><input type="checkbox" id="allfix"></th><th>Employee</th><th>Day</th><th>In</th><th>Out to add</th></tr>
+{% for r, e, end in singles %}<tr><td><input type="checkbox" class="fx" name="fix_{{ e.id }}_{{ r.work_date }}" value="1"></td><td>{{ e.employee_code }} {{ e.full_name }}</td><td>{{ r.work_date.strftime('%a %d/%m/%Y') }}</td>
+<td>{{ r.in_time.strftime('%H:%M') if r.in_time else '' }}</td><td><input type="time" name="out_{{ e.id }}_{{ r.work_date }}" value="{{ end.strftime('%H:%M') }}"></td></tr>{% endfor %}</table></div>
+<p style="margin-top:10px"><button>Add ticked out punches</button></p>
+{% else %}<p class="hint">Nobody - every in punch has an out punch.</p>{% endif %}</form>
+
+{% if done %}<div class="panel"><h3>Decided lately</h3><div class="table-wrap"><table><tr><th>Employee</th><th>Day</th><th>In / out asked</th><th>Result</th><th>By</th></tr>
+{% for r in done %}<tr><td>{{ r.employee.employee_code }} {{ r.employee.full_name }}</td><td>{{ r.work_date.strftime('%d/%m/%Y') }}</td><td>{{ r.in_time.strftime('%H:%M') if r.in_time else '-' }} / {{ r.out_time.strftime('%H:%M') if r.out_time else '-' }}</td><td><span class="tag {{ 'FINAL' if r.status == 'APPROVED' else 'ABSENT' }}">{{ r.status.title() }}</span></td><td>{{ r.decided_by }}</td></tr>{% endfor %}</table></div></div>{% endif %}
+<script>(function(){var a=document.getElementById('allfix');if(a)a.addEventListener('change',function(){document.querySelectorAll('.fx').forEach(function(x){x.checked=a.checked})});})();</script>
+{% endblock %}

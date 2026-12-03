@@ -85,6 +85,7 @@ class Employee(Base):
     birth_certificate_no: Mapped[str | None] = mapped_column(String(30), nullable=True)
     passport_no: Mapped[str | None] = mapped_column(String(30), nullable=True)
     ot_eligible: Mapped[bool] = mapped_column(Boolean, default=True)
+    no_punch: Mapped[bool] = mapped_column(Boolean, default=False)       # executive: HR enters attendance (bulk month)
     confirmed_on: Mapped[date | None] = mapped_column(Date, nullable=True)      # service confirmed after probation
     weekly_off: Mapped[str] = mapped_column(String(20), default="")   # own weekly off day(s); "" = from shift / Settings   # officers / management: False
     phone: Mapped[str | None] = mapped_column(String(30), nullable=True)
@@ -266,6 +267,22 @@ class Leave(Base):
     rejected_by: Mapped[str | None] = mapped_column(String(80), nullable=True)
     reject_reason: Mapped[str | None] = mapped_column(String(300), nullable=True)
     employee = relationship("Employee")
+
+
+class PunchRequest(Base):
+    """Employee forgot to punch: asks HR from the phone for the missing in / out time; HR approves -> manual punch."""
+    __tablename__ = "punch_requests"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id"), index=True)
+    work_date: Mapped[date] = mapped_column(Date, index=True)
+    in_time: Mapped[time | None] = mapped_column(Time, nullable=True)
+    out_time: Mapped[time | None] = mapped_column(Time, nullable=True)
+    reason: Mapped[str] = mapped_column(String(250), default="")
+    status: Mapped[str] = mapped_column(String(12), default="PENDING", index=True)    # PENDING / APPROVED / REJECTED
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now_local)
+    decided_by: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    employee = relationship("Employee", viewonly=True)
 
 
 class LeaveType(Base):

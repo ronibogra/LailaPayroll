@@ -20,6 +20,8 @@
   {% if 'machines.manage' in pm %}<a href="/devices" class="{{ 'active' if path.startswith('/devices') }}">Machines</a>{% endif %}
   {% if 'attendance.view' in pm %}<div class="nav-label">ATTENDANCE</div>
   <a href="/attendance" class="{{ 'active' if path == '/attendance' }}">Daily attendance</a>
+  {% if 'punches.edit' in pm %}<a href="/attendance/month-entry" class="sub {{ 'active' if path.startswith('/attendance/month-entry') }}">Month entry (executives)</a>
+  <a href="/attendance/missing" class="sub {{ 'active' if path.startswith('/attendance/missing') }}">Missing punches{% if punch_requests_count %}<span class="count">{{ punch_requests_count }}</span>{% endif %}</a>{% endif %}
   <a href="/leaves" class="{{ 'active' if path == '/leaves' }}">Leave</a>
   <a href="/shifts" class="{{ 'active' if path.startswith('/shifts') }}">Shifts</a>{% endif %}
   {% if 'leave.approve_dept' in pm or 'leave.approve_final' in pm %}<a href="/leaves/approvals" class="{{ 'active' if path.startswith('/leaves/approvals') }}">Leave approvals{% if pending_leave_count %} <span class="count">{{ pending_leave_count }}</span>{% endif %}</a>{% endif %}
@@ -30,6 +32,7 @@
   <a class="sub {{ 'active' if path.startswith('/reports/separations') }}" href="/reports/separations">Former employees</a>{% endif %}
   {% if 'salary.view' in pm %}<a href="/increments/due" class="{{ 'active' if path.startswith('/increments') }}">Increments due{% if increments_due_count %} <span class="count">{{ increments_due_count }}</span>{% endif %}</a>{% endif %}
   {% if 'payroll.view' in pm %}<a href="/payroll" class="{{ 'active' if path == '/payroll' or path.startswith('/payroll/line') }}">Payroll</a>{% endif %}
+  {% if 'payroll.view' in pm %}<a class="sub {{ 'active' if path == '/payroll/payslips' }}" href="/payroll/payslips">Payslip search</a>{% endif %}
   {% if 'payroll.process' in pm %}{% set ptab = request.query_params.get('tab', 'manual') %}
   <a class="sub {{ 'active' if path == '/payroll/inputs' and ptab == 'manual' }}" href="/payroll/inputs?tab=manual">Employee-wise (manual)</a>
   <a class="sub {{ 'active' if path == '/payroll/inputs' and ptab == 'advances' }}" href="/payroll/inputs?tab=advances">Advances &amp; deductions</a>

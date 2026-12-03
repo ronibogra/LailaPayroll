@@ -20,7 +20,7 @@ from integration.csv_import import insert_punches, parse_dt
 from integration.punch_import import read_punch_file, ImportProblem
 from integration.employee_import import import_employees, template_bytes
 from integration.zk_adms import options_response
-from models import (Company, Department, Employee, Shift, Device, AttendanceLog, DailyAttendance, Holiday, Leave,
+from models import (PunchRequest, Company, Department, Employee, Shift, Device, AttendanceLog, DailyAttendance, Holiday, Leave,
                     PayrollAdjustment, PayrollRun, PayrollLine, User, ErrorLog, Role, EmployeeDocument,
                     LeaveType, SpecialHoliday, PayComponent, EmployeeComponent, EmployeeAsset, EmployeeSeparation,
                     AuditLog, EmployeeChange)
@@ -94,6 +94,13 @@ def render(request: Request, name: str, user: dict | None, **ctx) -> HTMLRespons
         return go("/me/password")      # the page explains why
     if user and "salary.edit" in user["perms"] and "increments_due_count" not in ctx:
         ctx["increments_due_count"] = _due_count(user)
+    if user and "punches.edit" in user["perms"] and "punch_requests_count" not in ctx:
+        try:
+            with SessionLocal() as s_:
+                ctx["punch_requests_count"] = s_.scalar(select(func.count(PunchRequest.id)).where(
+                    PunchRequest.status == "PENDING")) or 0
+        except Exception:  # noqa: BLE001
+            ctx["punch_requests_count"] = 0
     if user and {"leave.approve_dept", "leave.approve_final"} & user["perms"] and "pending_leave_count" not in ctx:
         try:
             with SessionLocal() as s:
@@ -2081,6 +2088,8 @@ async def employee_save(request: Request, user=Depends(page_user), db: Session =
         e.left_on = parse_day(val("left_on")) if val("left_on") else None
         e.date_of_birth = parse_day(val("date_of_birth")) if val("date_of_birth") else None
         e.employment_status = val("employment_status") or "ACTIVE"
+        if f.get("no_punch_field"):
+            e.no_punch = bool(f.get("no_punch"))
         if can_salary:          # salary, pay mode and OT eligibility only for roles with "salary.edit"
             e.gross = g
             e.basic, e.house_rent, e.medical, e.transport, e.food = parts
@@ -2394,6 +2403,179 @@ def attendance_manual(card_no: str = Form(...), punch_time: str = Form(...), rea
         db.commit()
     return go(f"/attendance?day={t.date()}", msg="Manual punch added - process the month again to update totals"
               if ins else "", err="" if ins else "That punch already exists")
+
+
+# ---------------------------------------------------------------- month entry (executives) & forgotten punches
+def _entry_emps(db, user, p) -> list[Employee]:
+    stmt = select(Employee).where(Employee.employment_status == "ACTIVE")
+    ids = [c.id for c in visible_companies(db, user)]
+    stmt = stmt.where(Employee.company_id.in_(ids or [0]))
+    if str(p.get("company") or "").isdigit():
+        stmt = stmt.where(Employee.company_id == int(p["company"]))
+    if str(p.get("department") or "").isdigit():
+        stmt = stmt.where(Employee.department_id == int(p["department"]))
+    if p.get("designation"):
+        stmt = stmt.where(Employee.designation == p["designation"])
+    codes = [c for c in re.split(r"[\s,;]+", str(p.get("codes") or "")) if c]
+    if codes:
+        stmt = stmt.where(or_(Employee.employee_code.in_(codes), Employee.card_no.in_(codes)))
+    if p.get("q"):
+        q = f"%{str(p['q']).strip()}%"
+        stmt = stmt.where(or_(Employee.employee_code.ilike(q), Employee.full_name.ilike(q)))
+    if p.get("group", "exec") == "exec" and not (codes or p.get("q") or p.get("designation")):
+        stmt = stmt.where(Employee.no_punch == True)  # noqa: E712
+    return list(db.scalars(stmt.order_by(Employee.company_id, Employee.employee_code).limit(300)))
+
+
+@app.get("/attendance/month-entry", response_class=HTMLResponse)
+def month_entry_page(request: Request, user=Depends(page_user), db: Session = Depends(get_db)):
+    """HR: attendance of executives who do not punch - the whole month in one grid."""
+    need(user, "punches.edit")
+    from services import hr_attendance as hra
+    p = dict(request.query_params)
+    y, m = parse_month(p.get("month", ""))
+    emps = _entry_emps(db, user, p)
+    grid = hra.month_grid(db, emps, y, m)
+    return render(request, "month_entry.html", user, grid=grid, y=y, m=m, p=p, companies=visible_companies(db, user),
+                  departments=filter_options(db, user, "departments"), designations=filter_options(db, user, "designations"),
+                  execs=db.scalar(select(func.count(Employee.id)).where(Employee.no_punch == True,  # noqa: E712
+                                                                         Employee.employment_status == "ACTIVE")) or 0)
+
+
+@app.post("/attendance/month-entry")
+async def month_entry_save(request: Request, user=Depends(page_user), db: Session = Depends(get_db)):
+    need(user, "punches.edit")
+    from services import hr_attendance as hra
+    f = await request.form()
+    y, m = parse_month(str(f.get("month") or ""))
+    back = "/attendance/month-entry?" + str(f.get("back_qs") or f"month={y}-{m:02d}")
+    picked: dict[int, list[int]] = {}
+    for k in f.keys():
+        parts = k.split("_")
+        if len(parts) == 3 and parts[0] == "c" and parts[1].isdigit() and parts[2].isdigit():
+            picked.setdefault(int(parts[1]), []).append(int(parts[2]))
+    if not picked:
+        return go(back, err="Nothing ticked")
+    emps = [e for e in db.scalars(select(Employee).where(Employee.id.in_(list(picked))))]
+    allowed = {c.id for c in visible_companies(db, user)}
+    emps = [e for e in emps if e.company_id in allowed and e.card_no]
+    grid = hra.month_grid(db, emps, y, m)            # re-check every day on the server (holidays, leave, punched)
+    added_days = people = 0
+    for row in grid["rows"]:
+        e, n = row["e"], 0
+        want = set(picked.get(e.id, []))
+        for kind, _, d in row["cells"]:
+            if d.day in want and kind in ("WORK", "OFF", "HOLIDAY"):     # weekly off / holiday only if ticked
+                for t in hra.punch_pair(d, row["start"], row["end"]):
+                    db.add(AttendanceLog(card_no=e.card_no, punch_time=t, source="MANUAL", device="HR",
+                                         created_by=user["username"], note=hra.NOTE))
+                n += 1
+        if n:
+            added_days += n
+            people += 1
+    if not added_days:
+        return go(back, err="Nothing to add - the ticked days already have punches, leave or are still to come")
+    audit(db, user, "MONTH_ENTRY", f"{y}-{m:02d}: {added_days} day(s) for {people} employee(s)", commit=False)
+    db.commit()
+    process_month(db, y, m, company_ids=sorted({e.company_id for e in emps}))
+    return go(back, msg=f"{added_days} working day(s) entered for {people} employee(s) and {month_name[m]} {y} "
+                        f"processed - they show as present in attendance and payroll")
+
+
+@app.get("/attendance/missing", response_class=HTMLResponse)
+def missing_page(request: Request, month: str = "", user=Depends(page_user), db: Session = Depends(get_db)):
+    """HR: forgotten punches - requests from phones, and days with an in punch but no out punch."""
+    need(user, "punches.edit")
+    from services import hr_attendance as hra
+    y, m = parse_month(month)
+    first, last = month_bounds(y, m)
+    ids = [c.id for c in visible_companies(db, user)]
+    reqs = db.scalars(select(PunchRequest).join(Employee, Employee.id == PunchRequest.employee_id)
+                      .where(PunchRequest.status == "PENDING", Employee.company_id.in_(ids or [0]))
+                      .order_by(PunchRequest.work_date)).all()
+    rows = db.execute(select(DailyAttendance, Employee).join(Employee, Employee.id == DailyAttendance.employee_id)
+                      .where(DailyAttendance.status == "MISSING_OUT", DailyAttendance.work_date >= first,
+                             DailyAttendance.work_date <= min(last, now_local().date() - timedelta(days=1)),
+                             Employee.company_id.in_(ids or [0]))
+                      .order_by(DailyAttendance.work_date, Employee.employee_code)).all()
+    all_shifts = list(db.scalars(select(Shift)))
+    shifts = {s.id: s for s in all_shifts}
+    default = next((s for s in all_shifts if s.code == "GENERAL"), None)
+    singles = [(r, e, hra.shift_times(e, shifts, default)[1]) for r, e in rows]
+    done = db.scalars(select(PunchRequest).where(PunchRequest.status != "PENDING")
+                      .order_by(PunchRequest.decided_at.desc()).limit(15)).all()
+    return render(request, "missing_punches.html", user, y=y, m=m, reqs=reqs, singles=singles, done=done)
+
+
+def _add_punch(db, e: Employee, t: datetime, user: dict, note: str) -> bool:
+    if db.scalar(select(AttendanceLog.id).where(AttendanceLog.card_no == e.card_no, AttendanceLog.punch_time == t)):
+        return False
+    db.add(AttendanceLog(card_no=e.card_no, punch_time=t, source="MANUAL", device="HR", created_by=user["username"],
+                         note=note[:250]))
+    return True
+
+
+@app.post("/attendance/missing/out")
+async def missing_out_save(request: Request, user=Depends(page_user), db: Session = Depends(get_db)):
+    """Add the ticked out punches (forgot to punch out)."""
+    need(user, "punches.edit")
+    f = await request.form()
+    month = str(f.get("month") or "")
+    n, months = 0, set()
+    for k in f.keys():
+        if not k.startswith("fix_"):
+            continue
+        _, eid, day = k.split("_", 2)
+        e = db.get(Employee, int(eid)) if eid.isdigit() else None
+        if not e or not e.card_no:
+            continue
+        check_company(user, e.company_id)
+        d = parse_day(day)
+        hhmm = str(f.get(f"out_{eid}_{day}") or "")
+        try:
+            t = datetime.combine(d, datetime.strptime(hhmm, "%H:%M").time())
+        except ValueError:
+            return go(f"/attendance/missing?month={month}", err=f"{e.employee_code} {d:%d/%m}: out time like 18:00")
+        rec = db.scalar(select(DailyAttendance).where(DailyAttendance.employee_id == e.id, DailyAttendance.work_date == d))
+        if rec and rec.in_time and t <= rec.in_time:
+            t += timedelta(days=1)                       # night shift: out after midnight
+        if _add_punch(db, e, t, user, "Forgot to punch out (HR)"):
+            n += 1
+            months.add((d.year, d.month))
+    if not n:
+        return go(f"/attendance/missing?month={month}", err="Tick the days to fix")
+    audit(db, user, "MISSING_OUT_FIX", f"{n} out punch(es)", commit=False)
+    db.commit()
+    for y, mm in months:
+        process_month(db, y, mm)
+    return go(f"/attendance/missing?month={month}", msg=f"{n} out punch(es) added and attendance processed again")
+
+
+@app.post("/attendance/requests/{rid}/{action}")
+def punch_request_decide(rid: int, action: str, user=Depends(page_user), db: Session = Depends(get_db)):
+    need(user, "punches.edit")
+    r = db.get(PunchRequest, rid)
+    if not r or r.status != "PENDING" or action not in ("approve", "reject"):
+        return go("/attendance/missing", err="Request not found or already decided")
+    e = db.get(Employee, r.employee_id)
+    check_company(user, e.company_id)
+    added = 0
+    if action == "approve":
+        for tm in (r.in_time, r.out_time):
+            if tm:
+                t = datetime.combine(r.work_date, tm)
+                if tm is r.out_time and r.in_time and tm <= r.in_time:
+                    t += timedelta(days=1)
+                added += _add_punch(db, e, t, user, f"Request: {r.reason}")
+    r.status = "APPROVED" if action == "approve" else "REJECTED"
+    r.decided_by, r.decided_at = user["username"], now_local()
+    audit(db, user, "PUNCH_REQUEST_" + r.status, f"{e.employee_code} {r.work_date}", commit=False)
+    db.commit()
+    if added:
+        process_month(db, r.work_date.year, r.work_date.month, company_ids=[e.company_id])
+    return go(f"/attendance/missing?month={r.work_date:%Y-%m}",
+              msg=f"{e.employee_code} {r.work_date:%d/%m/%Y}: " + ("approved - punch added" if action == "approve"
+                                                                     else "rejected"))
 
 
 @app.get("/attendance/day.xlsx")
@@ -3152,6 +3334,49 @@ def payroll_pdf(run_id: int, employee_code: str = "", user=Depends(page_user), d
     audit(db, user, "PAYSLIP_EXPORT", f"{run.company.code} {run.year}-{run.month:02d} {employee_code or 'all'}")
     return Response(payslips_pdf(run, lines), media_type="application/pdf", headers={
         "Content-Disposition": f"inline; filename=payslips-{run.company.code}-{run.year}-{run.month:02d}.pdf"})
+
+
+@app.get("/payroll/payslips", response_class=HTMLResponse)
+def payslip_search(request: Request, user=Depends(page_user), db: Session = Depends(get_db)):
+    """Payroll: find payslips by employee, department, company and month(s); open one or print all found."""
+    need(user, "payroll.view")
+    p = dict(request.query_params)
+    ids = [c.id for c in visible_companies(db, user)]
+    latest = db.execute(select(PayrollRun.year, PayrollRun.month).where(PayrollRun.company_id.in_(ids or [0]))
+                        .order_by(PayrollRun.year.desc(), PayrollRun.month.desc()).limit(1)).first()
+    if not p.get("month") and latest:
+        p["month"] = f"{latest[0]}-{latest[1]:02d}"
+    y1, m1 = parse_month(p.get("month", ""))
+    y2, m2 = parse_month(p["month_to"]) if p.get("month_to") else (y1, m1)
+    a, b = sorted((y1 * 12 + m1, y2 * 12 + m2))
+    stmt = (select(PayrollLine).join(PayrollRun, PayrollRun.id == PayrollLine.run_id)
+            .where(PayrollRun.company_id.in_(ids or [0]), (PayrollRun.year * 12 + PayrollRun.month).between(a, b)))
+    if str(p.get("company") or "").isdigit():
+        stmt = stmt.where(PayrollRun.company_id == int(p["company"]))
+    if p.get("department"):
+        stmt = stmt.where(PayrollLine.department == p["department"])
+    if p.get("designation"):
+        stmt = stmt.where(PayrollLine.designation == p["designation"])
+    if p.get("status") in ("FINAL", "DRAFT"):
+        stmt = stmt.where(PayrollRun.status == p["status"])
+    if p.get("q"):
+        q = f"%{p['q'].strip()}%"
+        stmt = stmt.where(or_(PayrollLine.employee_code.ilike(q), PayrollLine.full_name.ilike(q)))
+    lines = list(db.scalars(stmt.order_by(PayrollRun.year.desc(), PayrollRun.month.desc(), PayrollLine.department,
+                                          PayrollLine.employee_code).limit(2000)))
+    if p.get("format") == "pdf":
+        if not lines:
+            return go("/payroll/payslips?" + urlencode({k: v for k, v in p.items() if k != "format"}),
+                      err="No payslips found")
+        audit(db, user, "PAYSLIP_EXPORT", f"search {p}")
+        return Response(payslips_pdf(None, lines), media_type="application/pdf",
+                        headers={"Content-Disposition": "inline; filename=payslips-search.pdf"})
+    depts = sorted({d for (d,) in db.execute(select(PayrollLine.department).distinct()) if d})
+    desigs = sorted({d for (d,) in db.execute(select(PayrollLine.designation).distinct()) if d})
+    total = sum((ln.net_pay or 0 for ln in lines), Decimal(0))
+    qs = urlencode({k: v for k, v in p.items() if k != "format"})
+    return render(request, "payslip_search.html", user, lines=lines, p=p, companies=visible_companies(db, user),
+                  depts=depts, desigs=desigs, total=total, qs=qs)
 
 
 @app.get("/payroll/combined.xlsx")
@@ -4760,6 +4985,13 @@ def _mobile_month(db, emp: Employee, month: str) -> dict:
         d += timedelta(days=1)
     prev = first - timedelta(days=1)
     nxt = last + timedelta(days=1)
+    reqs = {r.work_date: r.status for r in db.scalars(select(PunchRequest).where(
+        PunchRequest.employee_id == emp.id, PunchRequest.work_date >= first, PunchRequest.work_date <= last))}
+    for x in days:
+        x["req"] = reqs.get(x["d"], "")
+        x["can_fix"] = (not x["future"] and x["d"] >= today - timedelta(days=45) and not x["req"]
+                        and x["code"] in ("A", "½", "L", "") and not (x["code"] == "" and not x["today"] and
+                                                                     x["label"] not in ("Not processed yet", "")))
     return {"att_days": days, "att_sum": _month_summary(db, emp, y, m), "att_title": f"{month_name[m]} {y}",
             "att_prev": f"{prev:%Y-%m}", "att_next": f"{nxt:%Y-%m}" if nxt <= today else "",
             "att_prev_label": f"{prev:%b}", "att_next_label": f"{nxt:%b}"}
@@ -4855,6 +5087,37 @@ async def mobile_leave(request: Request, db: Session = Depends(get_db)):
         return go("/m", err="Please log in again")
     ok_, msg = await _request_leave(db, emp, await request.form(), f"mobile:{emp.employee_code}")
     return go("/m?tab=leave", msg=msg if ok_ else "", err="" if ok_ else msg)
+
+
+@app.post("/m/fix")
+async def mobile_fix(request: Request, db: Session = Depends(get_db)):
+    """Employee forgot to punch: asks HR for the missing in / out time of a day (HR approves)."""
+    emp = mobile_employee(request, db)
+    if not emp or emp.employment_status != "ACTIVE":
+        return go("/m", err="Please log in again")
+    f = await request.form()
+    back = f"/m?tab=att&month={str(f.get('day') or '')[:7]}"
+    try:
+        d = parse_day(str(f.get("day") or ""))
+        tin = datetime.strptime(str(f.get("in_time")), "%H:%M").time() if f.get("in_time") else None
+        tout = datetime.strptime(str(f.get("out_time")), "%H:%M").time() if f.get("out_time") else None
+    except ValueError:
+        return go(back, err="Give the time like 09:00")
+    today = now_local().date()
+    if d > today or d < today - timedelta(days=45):
+        return go(back, err="Only for days in the last 45 days")
+    if not tin and not tout:
+        return go(back, err="Give the in time, the out time or both")
+    reason = str(f.get("reason") or "").strip()
+    if len(reason) < 3:
+        return go(back, err="Write why the punch is missing")
+    if db.scalar(select(PunchRequest.id).where(PunchRequest.employee_id == emp.id, PunchRequest.work_date == d,
+                                                PunchRequest.status == "PENDING")):
+        return go(back, err="You already asked for this day - HR will check it")
+    db.add(PunchRequest(employee_id=emp.id, work_date=d, in_time=tin, out_time=tout, reason=reason[:250]))
+    audit(db, f"mobile:{emp.employee_code}", "PUNCH_REQUEST", f"{d} in={tin} out={tout}", commit=False)
+    db.commit()
+    return go(back, msg=f"Sent to HR: missing punch on {d:%d/%m/%Y}")
 
 
 @app.post("/m/leave/{leave_id}/cancel")

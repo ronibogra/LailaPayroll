@@ -20,6 +20,7 @@
 {{ f('designation', 'Designation') }}{{ f('section', 'Section / line') }}{{ f('grade', 'Grade') }}
 <div><label>Shift</label><select name="shift_id"><option value="">GENERAL (default)</option>
 {% for s in shifts %}<option value="{{ s.id }}" {{ 'selected' if e and e.shift_id == s.id }}>{{ s.code }} - {{ s.name }}</option>{% endfor %}</select></div>
+<div style="grid-column:span 2"><input type="hidden" name="no_punch_field" value="1"><label><input type="checkbox" name="no_punch" value="1" {{ 'checked' if e and e.no_punch }}> Executive - does not punch; HR enters the month (Attendance → Month entry)</label></div>
 {% if 'shifts.manage' in user.perms %}<div style="grid-column:span 2"><label>Weekly off day(s)</label>{{ weekly_picker('ew', e.weekly_off if e else '', 'From shift / Settings') }}</div>{% endif %}
 {{ f('joined_on', 'Joined on', 'date') }}{{ f('left_on', 'Left on', 'date') }}
 <div><label>Status</label><select name="employment_status">{% for s in ('ACTIVE','INACTIVE') %}<option {{ 'selected' if e and e.employment_status == s }}>{{ s }}</option>{% endfor %}</select></div>

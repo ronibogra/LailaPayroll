@@ -1,0 +1,30 @@
+{% extends "base.html" %}{% block title %}Month entry{% endblock %}{% block heading %}Month entry · {{ month_name[m] }} {{ y }}{% endblock %}
+{% block content %}
+<div class="panel"><p class="hint" style="margin:0">For people who do not punch (CEO, GM, AGM, Director, DGM ...). Every <b>working day</b> is ticked; weekly off days (<b>W</b>), holidays (<b>H</b>), approved leave (<b>LV</b>) and days still to come are skipped automatically. Untick the days someone was absent, click <b>Save &amp; process</b> - one in and one out punch at their shift times is added for each ticked day and the month is processed.
+Tick <i>Executive - does not punch</i> in an employee's profile to have them listed here every month ({{ execs }} now).</p></div>
+<div class="panel"><form method="get" class="inline">
+<div><label>Month</label><input type="month" name="month" value="{{ '%04d-%02d'|format(y, m) }}"></div>
+<div><label>Who</label><select name="group"><option value="exec" {{ 'selected' if p.get('group', 'exec') == 'exec' }}>Executives (does not punch)</option><option value="all" {{ 'selected' if p.get('group') == 'all' }}>Everyone (use the filters)</option></select></div>
+{% if companies|length > 1 %}<div><label>Company</label><select name="company"><option value="">All</option>{% for c in companies %}<option value="{{ c.id }}" {{ 'selected' if p.company == c.id|string }}>{{ c.code }}</option>{% endfor %}</select></div>{% endif %}
+<div><label>Department</label><select name="department"><option value="">All</option>{% for v, l in departments %}<option value="{{ v }}" {{ 'selected' if p.department == v }}>{{ l }}</option>{% endfor %}</select></div>
+<div><label>Designation</label><select name="designation"><option value="">All</option>{% for v, l in designations %}<option value="{{ v }}" {{ 'selected' if p.designation == v }}>{{ l }}</option>{% endfor %}</select></div>
+<div><label>Search</label><input name="q" value="{{ p.q or '' }}" placeholder="ID or name"></div>
+<button class="sec">Show</button></form></div>
+
+{% if not grid.rows %}<div class="panel"><p class="hint">Nobody listed. Tick <b>Executive - does not punch</b> in the profiles of the CEO, GM, AGM, Director, DGM ... or choose <b>Everyone</b> and a designation.</p></div>
+{% else %}
+<form method="post" action="/attendance/month-entry" class="panel">
+<input type="hidden" name="month" value="{{ '%04d-%02d'|format(y, m) }}"><input type="hidden" name="back_qs" value="{{ request.url.query }}">
+<p><label style="display:inline;color:inherit"><input type="checkbox" id="allwork" checked> all working days</label> &nbsp; <span class="hint"><b>✓</b> already punched · <b>W</b> weekly off · <b>H</b> holiday · <b>LV</b> leave · tick a W / H day only if they really worked</span></p>
+<div class="table-wrap fit"><table class="me-grid"><tr><th>Employee</th><th>Shift</th>{% for d in grid.days %}<th>{{ d.day }}<br><small>{{ d.strftime('%a')[:2] }}</small></th>{% endfor %}<th>Days</th></tr>
+{% for r in grid.rows %}<tr><td><a href="/employees/{{ r.e.id }}">{{ r.e.employee_code }}</a> {{ r.e.full_name }}<br><small class="hint">{{ r.e.designation or '' }}</small></td>
+<td><small>{{ r.start.strftime('%H:%M') }}-{{ r.end.strftime('%H:%M') }}</small></td>
+{% for kind, label, d in r.cells %}<td class="me-{{ kind|lower }}">{% if kind == 'WORK' %}<input type="checkbox" class="wk" name="c_{{ r.e.id }}_{{ d.day }}" value="1" checked>{% elif kind in ('OFF', 'HOLIDAY') %}<label title="tick if they worked">{{ label }}<input type="checkbox" class="xd" name="c_{{ r.e.id }}_{{ d.day }}" value="1"></label>{% else %}{{ label }}{% endif %}</td>{% endfor %}
+<td class="num">{{ r.work }}</td></tr>{% endfor %}</table></div>
+<p style="margin-top:12px"><button>Save &amp; process</button> <span class="hint">{{ grid.rows|length }} employee(s)</span></p></form>
+{% endif %}
+<style>.me-grid td,.me-grid th{padding:4px 3px;text-align:center;font-size:12px}.me-grid td:first-child,.me-grid th:first-child{text-align:left;white-space:nowrap;padding-left:8px}
+.me-off,.me-holiday{background:#f3f4f6;color:#6b7280}.me-leave{background:#e5eefc;color:#1a4fa0}.me-done{background:#e3f6eb;color:#0b7a3e}.me-future,.me-out{color:#c3c8cf}
+.me-off input,.me-holiday input{display:block;margin:2px auto 0}</style>
+<script>(function(){var a=document.getElementById('allwork');if(a)a.addEventListener('change',function(){document.querySelectorAll('.wk').forEach(function(x){x.checked=a.checked})});})();</script>
+{% endblock %}

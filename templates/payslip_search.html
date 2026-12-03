@@ -1,0 +1,19 @@
+{% extends "base.html" %}{% block title %}Payslip search{% endblock %}{% block heading %}Payslip search{% endblock %}
+{% block content %}
+<div class="panel"><form method="get" class="inline">
+<div><label>Employee (ID or name)</label><input name="q" value="{{ p.q or '' }}" autofocus></div>
+{% if companies|length > 1 %}<div><label>Company</label><select name="company"><option value="">All companies</option>{% for c in companies %}<option value="{{ c.id }}" {{ 'selected' if p.company == c.id|string }}>{{ c.code }}</option>{% endfor %}</select></div>{% endif %}
+<div><label>Department</label><select name="department"><option value="">All</option>{% for d in depts %}<option {{ 'selected' if p.department == d }}>{{ d }}</option>{% endfor %}</select></div>
+<div><label>Designation</label><select name="designation"><option value="">All</option>{% for d in desigs %}<option {{ 'selected' if p.designation == d }}>{{ d }}</option>{% endfor %}</select></div>
+<div><label>Month</label><input type="month" name="month" value="{{ p.month or '' }}"></div>
+<div><label>To month (optional)</label><input type="month" name="month_to" value="{{ p.month_to or '' }}"></div>
+<div><label>Payroll</label><select name="status"><option value="">Draft &amp; final</option><option value="FINAL" {{ 'selected' if p.status == 'FINAL' }}>Final only</option><option value="DRAFT" {{ 'selected' if p.status == 'DRAFT' }}>Draft only</option></select></div>
+<button>Search</button> <a class="btn sec" href="/payroll/payslips">Clear</a></form></div>
+<div class="panel"><h3>{{ lines|length }} payslip(s){% if lines %} · net pay Tk {{ '{:,.0f}'.format(total) }}{% endif %}</h3>
+{% if lines %}<p><a class="btn" href="/payroll/payslips?{{ qs }}&format=pdf" target="_blank">Print all {{ lines|length }} payslips (PDF)</a></p>
+<div class="table-wrap fit"><table><tr><th>Month</th><th>Company</th><th>ID</th><th>Name</th><th>Department</th><th>Designation</th><th class="num">Days paid</th><th class="num">Gross</th><th class="num">Deductions</th><th class="num">Net pay</th><th>Payroll</th><th></th></tr>
+{% for l in lines %}<tr><td>{{ month_name[l.run.month][:3] }} {{ l.run.year }}</td><td>{{ l.run.company.code }}</td><td>{{ l.employee_code }}</td><td>{{ l.full_name }}</td><td>{{ l.department }}</td><td>{{ l.designation }}</td>
+<td class="num">{{ l.payable_days }}</td><td class="num">{{ '{:,.0f}'.format(l.earned_gross or 0) }}</td><td class="num">{{ '{:,.0f}'.format(l.total_deductions or 0) }}</td><td class="num"><b>{{ '{:,.0f}'.format(l.net_pay or 0) }}</b></td>
+<td><span class="tag {{ l.run.status }}">{{ l.run.status }}</span></td><td><a href="/payroll/run/{{ l.run_id }}/payslips.pdf?employee_code={{ l.employee_code|urlencode }}" target="_blank">Payslip</a></td></tr>{% endfor %}</table></div>
+{% else %}<p class="hint">No payslips match - check the month (payroll must be processed for it).</p>{% endif %}</div>
+{% endblock %}

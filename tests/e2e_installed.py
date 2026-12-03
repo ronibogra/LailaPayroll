@@ -982,6 +982,34 @@ def main():
     ok(f"{month_name_[prev.month]} {prev.year}" in r.text, "phone: previous month")
     r = mob.get(HTTPS + "/m?tab=att&month=2099-01", verify=False, timeout=30)
     ok(f"{month_name_[today.month]} {today.year}" in r.text, "phone: no future months")
+    # forgotten punch: the employee asks from the phone, HR approves
+    yday = today - timedelta(days=1)
+    r = mob.post(HTTPS + "/m/fix", data={"day": str(yday), "in_time": "08:55", "out_time": "18:05",
+                                         "reason": "forgot my phone"}, verify=False, timeout=30)
+    ok("Sent to HR" in r.text, f"phone: missing punch request: {r.text[:300]}")
+    r = page(s, f"/attendance/missing?month={yday:%Y-%m}", must="Requests from phones (1)")
+    rid = re.search(r'/attendance/requests/(\d+)/approve', r.text).group(1)
+    post(s, f"/attendance/requests/{rid}/approve", must="approved - punch added")
+    # executives who do not punch: HR enters the whole month at once
+    post(s, "/employees/import", files={"file": ("x.xlsx", xlsx([["company", "employee_code", "full_name", "designation",
+                                                                   "joined_on"],
+                                                                  ["LTL", "EXE-1", "Exec One", "GM", "2020-01-01"]]))},
+         must="1 added")
+    pm = (today.replace(day=1) - timedelta(days=1))
+    r = page(s, f"/attendance/month-entry?group=all&q=EXE-1&month={pm:%Y-%m}", must="Exec One")
+    cells = re.findall(r'class="wk" name="(c_\d+_\d+)" value="1" checked', r.text)
+    ok(15 <= len(cells) <= 31, f"working days ticked: {len(cells)}")
+    post(s, "/attendance/month-entry", {**{c: "1" for c in cells}, "month": f"{pm:%Y-%m}",
+                                        "back_qs": f"group=all&q=EXE-1&month={pm:%Y-%m}"},
+         must=f"{len(cells)} working day(s) entered for 1 employee(s)")
+    r = page(s, f"/attendance/month-entry?group=all&q=EXE-1&month={pm:%Y-%m}")
+    ok('class="wk"' not in r.text and r.text.count("me-done") >= len(cells), "entered days now show as punched")
+    # payslip search in Payroll
+    r = page(s, "/payroll/payslips", must="Payslip search")
+    n = int(re.search(r"(\d+) payslip\(s\)", r.text).group(1))
+    ok(n > 0, f"payslips found for the latest payroll month: {n}")
+    r = s.get(BASE + "/payroll/payslips?q=12127&format=pdf", timeout=60)
+    ok(r.content[:4] == b"%PDF", "print the payslips found")
     post(s, f"/employees/{kid}/changes", {"kind": "PROMOTION", "effective_date": str(today), "new_designation": "Senior Accountant",
                                           "how": "AMOUNT", "value": "100"}, must="needs a new designation or grade",
          must_not=None)
