@@ -152,8 +152,7 @@ def letter_pdf(e, values: dict, tpl: dict, components=(), acceptance: bool = Tru
     from reportlab.lib.units import mm
     from reportlab.platypus import Image, KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
-    from config import settings
-    from services.branding import BRAND, PRODUCT_LOGO, logo_path
+    from services.branding import BRAND, logo_path
 
     W, H = A4
     body = ParagraphStyle("b", fontName="Helvetica", fontSize=10.5, leading=14.5, alignment=TA_JUSTIFY, spaceAfter=6)
@@ -271,11 +270,6 @@ def letter_pdf(e, values: dict, tpl: dict, components=(), acceptance: bool = Tru
         canv.line(15 * mm, H - 30 * mm, W - 15 * mm, H - 30 * mm)
         canv.setFont("Helvetica", 7)
         canv.setFillColor(colors.HexColor("#888888"))
-        try:
-            canv.drawImage(str(PRODUCT_LOGO), 15 * mm, 6 * mm, 11 * mm, 7 * mm, mask="auto", preserveAspectRatio=True)
-        except Exception:  # noqa: BLE001
-            pass
-        canv.drawString(27 * mm, 8.5 * mm, f"LAILA GROUP Payroll · {settings.developer_credit}")
         canv.drawRightString(W - 15 * mm, 8.5 * mm, f"{values['ref']} · page {doc.page}")
         canv.restoreState()
 

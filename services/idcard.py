@@ -676,7 +676,6 @@ def cards_pdf(employees, opt: dict) -> bytes:
                 c.drawString(ox, 8 * mm, f"Staff ID cards - {side.upper()} side - cut along the marks"
                              + (" - print the next page on the back of this sheet (flip on long edge)"
                                 if side == "front" and sides == "both" else ""))
-                c.drawString(ox, 4.5 * mm, f"LAILA GROUP Payroll · {opt.get('credit', '')}")
                 c.showPage()
     c.save()
     return buf.getvalue()

@@ -9,7 +9,7 @@ from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import mm
 from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
-from services.branding import BRAND, PRODUCT_LOGO, logo_path
+from services.branding import BRAND, logo_path
 
 RED = colors.HexColor("#E8332F")
 
@@ -23,7 +23,6 @@ def _money(v):
 
 
 def profile_pdf(e, photo, balances, documents, show_salary: bool, components=(), assets=()) -> bytes:
-    from config import settings
     buf = io.BytesIO()
     W, H = A4
     cell = ParagraphStyle("c", fontName="Helvetica", fontSize=9, leading=11.5)
@@ -129,11 +128,6 @@ def profile_pdf(e, photo, balances, documents, show_salary: bool, components=(),
         canv.setFillColor(colors.HexColor("#666666"))
         canv.drawRightString(W - 15 * mm, H - 14 * mm, (BRAND.get("address") or "")[:80])
         canv.drawRightString(W - 15 * mm, H - 19.5 * mm, f"Printed {datetime.now():%d/%m/%Y %H:%M}")
-        try:
-            canv.drawImage(str(PRODUCT_LOGO), 15 * mm, 6 * mm, 13 * mm, 8 * mm, mask="auto", preserveAspectRatio=True)
-        except Exception:  # noqa: BLE001
-            pass
-        canv.drawString(29 * mm, 8.5 * mm, f"LAILA GROUP Payroll · {settings.developer_credit}")
         canv.drawRightString(W - 15 * mm, 8.5 * mm, f"Page {doc.page}")
         canv.restoreState()
 

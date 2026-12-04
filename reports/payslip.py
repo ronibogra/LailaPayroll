@@ -128,10 +128,6 @@ def _slip(c: canvas.Canvas, l, run, top: float) -> None:
     c.setFont("Helvetica", 8)
     c.drawString(x0, y - 15 * mm, "Employee signature: ____________________")
     c.drawRightString(x1, y - 15 * mm, "Authorised signature: ____________________")
-    c.setFillColorRGB(0.45, 0.45, 0.45)
-    from config import settings
-    c.setFont("Helvetica", 7)
-    c.drawString(x0, y - 24 * mm, settings.developer_credit)
     c.setFillColorRGB(0, 0, 0)
 
 

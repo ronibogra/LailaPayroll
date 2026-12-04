@@ -263,7 +263,6 @@ def payment_pdf(sections, y: int, m: int, letter_date: date | None = None) -> by
                                     Table, TableStyle)
     from xml.sax.saxutils import escape
 
-    from config import settings
     from services.branding import BRAND
 
     letter_date = letter_date or date.today()
@@ -354,7 +353,6 @@ def payment_pdf(sections, y: int, m: int, letter_date: date | None = None) -> by
                 canv.drawRightString(W - 15 * mm, H - 16 * mm, "DRAFT - payroll not final")
         canv.setFont("Helvetica", 7)
         canv.setFillColor(colors.HexColor("#888888"))
-        canv.drawString(15 * mm, 8.5 * mm, settings.developer_credit)
         canv.drawRightString(W - 15 * mm, 8.5 * mm, f"Salary {period} · page {doc.page}")
         canv.restoreState()
 
@@ -375,7 +373,6 @@ def payment_docx(sections, y: int, m: int, letter_date: date | None = None) -> b
     from docx.oxml.ns import qn
     from docx.shared import Mm, Pt, RGBColor
 
-    from config import settings
     from services.branding import BRAND
 
     letter_date = letter_date or date.today()
@@ -415,9 +412,6 @@ def payment_docx(sections, y: int, m: int, letter_date: date | None = None) -> b
                 hp3 = section.header.add_paragraph("DRAFT - payroll not final")
                 hp3.runs[0].font.size, hp3.runs[0].bold = Pt(9), True
                 hp3.runs[0].font.color.rgb = RGBColor(0xB3, 0x26, 0x1E)
-            fp = section.footer.paragraphs[0]
-            fp.text = settings.developer_credit
-            fp.runs[0].font.size, fp.runs[0].font.color.rgb = Pt(7), RGBColor(0x88, 0x88, 0x88)
             current = comp
         if d["kind"] == "letter":
             doc.add_paragraph(f"Ref: {d['ref']}        Date: {d['date']:%d %B %Y}")
