@@ -6,7 +6,7 @@ if /i not "%~1"=="run" (
 )
 title LAILA GROUP Payroll - building LailaPayroll_Setup.exe
 REM Double-click on any Windows 10/11 PC with internet. Installs Python 3.12 and Inno Setup 6 if missing
-REM (using winget), then builds installer\Output\LailaPayroll_Setup.exe. Developed by: SPHere - 01617144755
+REM (using winget), then builds installer\Output\LailaPayroll_Setup.exe. Developed by LAILA GROUP IT Team - 01617144755
 setlocal EnableDelayedExpansion
 cd /d "%~dp0"
 if not exist "%~dp0requirements-dev.txt" (

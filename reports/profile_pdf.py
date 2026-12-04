@@ -133,7 +133,7 @@ def profile_pdf(e, photo, balances, documents, show_salary: bool, components=(),
             canv.drawImage(str(PRODUCT_LOGO), 15 * mm, 6 * mm, 13 * mm, 8 * mm, mask="auto", preserveAspectRatio=True)
         except Exception:  # noqa: BLE001
             pass
-        canv.drawString(29 * mm, 8.5 * mm, f"SPhere Payroll · {settings.developer_credit}")
+        canv.drawString(29 * mm, 8.5 * mm, f"LAILA GROUP Payroll · {settings.developer_credit}")
         canv.drawRightString(W - 15 * mm, 8.5 * mm, f"Page {doc.page}")
         canv.restoreState()
 

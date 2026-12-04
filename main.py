@@ -1167,7 +1167,7 @@ def idcards_data(fmt: str, company: str = "", department: str = "", codes: str =
                 z.write(photo_path(e.signature), r[18].replace("\\", "/"))
         if AUTH_SIGN_FILE.exists():
             z.write(AUTH_SIGN_FILE, "authorized_signature.png")
-        z.writestr("README.txt", "ID card data from SPhere Payroll\r\n\r\n"
+        z.writestr("README.txt", "ID card data from LAILA GROUP Payroll\r\n\r\n"
                    "1. Unzip this folder (e.g. to C:\\IDCards).\r\n"
                    "2. In CorelDRAW: Tools > Print Merge > Create/Load > choose id-card-data.csv. Add the text fields "
                    "(Name, ID No, Designation ...) onto your design. For pictures, the 'Photo' and 'Signature' columns "
@@ -4755,7 +4755,7 @@ def https_ca():
 def https_ca_bat(request: Request):
     """One double-click for an office PC: downloads and trusts the CA (asks for Administrator)."""
     host = request.url.hostname or maintenance.lan_ips()[0]
-    bat = ("@echo off\r\n:: SPhere Payroll - trust this server's HTTPS certificate\r\n"
+    bat = ("@echo off\r\n:: LAILA GROUP Payroll - trust this server's HTTPS certificate\r\n"
            "net session >nul 2>&1 || (powershell -Command \"Start-Process '%~f0' -Verb RunAs\" & exit /b)\r\n"
            "powershell -Command \""
            f"(New-Object Net.WebClient).DownloadFile('http://{host}:{settings.port}/https/ca.crt', '%TEMP%\\LailaPayroll-CA.crt')\"\r\n"

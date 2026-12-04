@@ -8,7 +8,7 @@
 ;     (runs as SYSTEM, restarts itself if it stops), starts it.
 ;  4. Opens the first-time setup page in the browser.
 
-#define AppName "SPhere Payroll - LAILA GROUP Attendance & Payroll"
+#define AppName "LAILA GROUP Payroll - Attendance & Payroll"
 #ifndef AppVersion
   #define AppVersion "4.2.0"
 #endif
@@ -20,8 +20,8 @@
 AppId={{{#AppGuid}}
 AppName={#AppName}
 AppVersion={#AppVersion}
-AppPublisher=Laila Group IT Team - 01617144755
-AppComments=Developed by: Laila Group IT Team - 01617144755
+AppPublisher=LAILA GROUP IT Team - 01617144755
+AppComments=Developed by LAILA GROUP IT Team - 01617144755
 DefaultDirName={commonpf64}\LailaPayroll
 UninstallDisplayIcon={app}\LailaPayroll.exe
 UninstallDisplayName={#AppName}
@@ -50,19 +50,19 @@ Source: "..\static\img\lg-logo.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "sphere.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{commondesktop}\SPhere Payroll - Check"; Filename: "{app}\check.bat"; IconFilename: "{app}\sphere.ico"
+Name: "{commondesktop}\LAILA GROUP Payroll - Check"; Filename: "{app}\check.bat"; IconFilename: "{app}\sphere.ico"
 
 [INI]
-Filename: "{commondesktop}\SPhere Payroll.url"; Section: "InternetShortcut"; Key: "URL"; String: "http://127.0.0.1:{#HttpPort}/"
-Filename: "{commondesktop}\SPhere Payroll.url"; Section: "InternetShortcut"; Key: "IconFile"; String: "{app}\sphere.ico"
-Filename: "{commondesktop}\SPhere Payroll.url"; Section: "InternetShortcut"; Key: "IconIndex"; String: "0"
+Filename: "{commondesktop}\LAILA GROUP Payroll.url"; Section: "InternetShortcut"; Key: "URL"; String: "http://127.0.0.1:{#HttpPort}/"
+Filename: "{commondesktop}\LAILA GROUP Payroll.url"; Section: "InternetShortcut"; Key: "IconFile"; String: "{app}\sphere.ico"
+Filename: "{commondesktop}\LAILA GROUP Payroll.url"; Section: "InternetShortcut"; Key: "IconIndex"; String: "0"
 
 [Run]
 ; firewall: office PCs + ZKTeco machines (HTTP) and phones (HTTPS)
 Filename: "netsh.exe"; Parameters: "advfirewall firewall delete rule name=""LailaPayroll"""; Flags: runhidden waituntilterminated
 Filename: "netsh.exe"; Parameters: "advfirewall firewall add rule name=""LailaPayroll"" dir=in action=allow protocol=TCP localport={#HttpPort},{#HttpsPort} profile=any"; Flags: runhidden waituntilterminated
 ; start with Windows as SYSTEM, no time limit, restart if it stops - then start now and wait until it answers
-Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\install-task.ps1"" -App ""{app}"" -Port {#HttpPort}"; StatusMsg: "Starting SPhere Payroll..."; Flags: runhidden waituntilterminated
+Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\install-task.ps1"" -App ""{app}"" -Port {#HttpPort}"; StatusMsg: "Starting LAILA GROUP Payroll..."; Flags: runhidden waituntilterminated
 Filename: "http://127.0.0.1:{#HttpPort}/setup"; Flags: shellexec runasoriginaluser nowait skipifsilent
 
 [UninstallRun]
@@ -71,11 +71,12 @@ Filename: "taskkill.exe"; Parameters: "/F /IM LailaPayroll.exe"; Flags: runhidde
 Filename: "netsh.exe"; Parameters: "advfirewall firewall delete rule name=""LailaPayroll"""; Flags: runhidden waituntilterminated; RunOnceId: "RemoveFirewall"
 
 [InstallDelete]
-Type: files; Name: "{commondesktop}\LAILA GROUP Payroll.url"
 Type: files; Name: "{commondesktop}\LAILA Payroll - Check.lnk"
+Type: files; Name: "{commondesktop}\SPhere Payroll.url"
+Type: files; Name: "{commondesktop}\SPhere Payroll - Check.lnk"
 
 [UninstallDelete]
-Type: files; Name: "{commondesktop}\SPhere Payroll.url"
+Type: files; Name: "{commondesktop}\LAILA GROUP Payroll.url"
 
 [Code]
 procedure Run(const Exe, Params: String);
@@ -98,7 +99,7 @@ begin
   KeepData := WizardSilent and (ExpandConstant('{param:KEEPDATA|0}') = '1');   { silent update: /KEEPDATA=1 }
   if (DirExists(DataDir) or DirExists(OldApp)) and not WizardSilent then
   begin
-    Answer := MsgBox('SPhere Payroll is already installed on this PC.' + #13#10 + #13#10 +
+    Answer := MsgBox('LAILA GROUP Payroll is already installed on this PC.' + #13#10 + #13#10 +
               'YES  = FRESH START: delete the old program AND ALL DATA (employees, punches, payroll, settings).' + #13#10 + #13#10 +
               'NO   = UPDATE: install the new version and KEEP all data.' + #13#10 + #13#10 +
               'CANCEL = do nothing.', mbConfirmation, MB_YESNOCANCEL or MB_DEFBUTTON2);

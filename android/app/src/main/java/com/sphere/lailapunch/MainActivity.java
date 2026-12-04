@@ -56,7 +56,7 @@ import android.webkit.CookieManager;
 import android.widget.Toast;
 
 /**
- * LAILA Punch - SPhere Payroll mobile attendance.
+ * LAILA Punch - LAILA GROUP Payroll mobile attendance.
  * Opens the server's mobile punch page (/m) with camera and GPS allowed. The office server uses its own small
  * certificate authority: the app downloads it once from the server, asks the user to trust it, and from then on
  * accepts only certificates signed by that authority (also after the server's IP address changes).
@@ -65,7 +65,7 @@ public class MainActivity extends Activity {
     private static final String PREFS = "lailapunch";
     private static final int REQ_PERMS = 1;
     private static final int REQ_FILE = 2;
-    private static final String CREDIT = "Developed by: Laila Group IT Team – 01617144755";
+    private static final String CREDIT = "Developed by LAILA GROUP IT Team – 01617144755";
 
     private SharedPreferences prefs;
     private WebView web;
@@ -212,7 +212,7 @@ public class MainActivity extends Activity {
         box.addView(product, plp);
 
         TextView credit = new TextView(this);
-        credit.setText("SPhere Payroll · " + CREDIT + "\nVersion " + version());
+        credit.setText("LAILA GROUP Payroll · " + CREDIT + "\nVersion " + version());
         credit.setTextSize(12);
         credit.setGravity(Gravity.CENTER);
         credit.setTextColor(Color.parseColor("#666666"));
@@ -582,7 +582,7 @@ public class MainActivity extends Activity {
             case 3:
                 new AlertDialog.Builder(this)
                         .setTitle("LAILA Punch " + version())
-                        .setMessage("SPhere Payroll mobile attendance for LAILA GROUP.\n\nServer: " + server()
+                        .setMessage("LAILA GROUP Payroll mobile attendance for LAILA GROUP.\n\nServer: " + server()
                                 + "\n\n" + CREDIT)
                         .setPositiveButton("OK", null)
                         .show();

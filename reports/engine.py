@@ -152,7 +152,7 @@ def to_excel(report: Report, cols: list[Col], rows: list, subtitle: str = "") ->
     ws["B2"] = report.title + (f" - {subtitle}" if subtitle else "")
     ws["B2"].font = Font(bold=True, size=11)
     from config import settings
-    ws["B3"] = f"Printed {datetime.now():%d/%m/%Y %H:%M} · {len(rows)} rows · SPhere Payroll · {settings.developer_credit}"
+    ws["B3"] = f"Printed {datetime.now():%d/%m/%Y %H:%M} · {len(rows)} rows · LAILA GROUP Payroll · {settings.developer_credit}"
     ws["B3"].font = Font(size=9, color="777777")
     hr = 5
     for i, c in enumerate(cols, start=1):
@@ -296,7 +296,7 @@ def to_pdf(report: Report, cols: list[Col], rows: list, subtitle: str = "") -> b
             canv.drawImage(str(PRODUCT_LOGO), 10 * mm, 4.5 * mm, 13 * mm, 8 * mm, mask="auto", preserveAspectRatio=True)
         except Exception:  # noqa: BLE001
             pass
-        canv.drawString(24 * mm, 7 * mm, f"SPhere Payroll · {settings.developer_credit}")
+        canv.drawString(24 * mm, 7 * mm, f"LAILA GROUP Payroll · {settings.developer_credit}")
         canv.drawRightString(W - 10 * mm, 7 * mm, f"Page {doc.page}")
         canv.restoreState()
 
