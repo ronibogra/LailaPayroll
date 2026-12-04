@@ -8,7 +8,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas
 
-from services.branding import BRAND, logo_path
+from services.branding import BRAND
 
 RED = (0.91, 0.20, 0.18)
 
@@ -21,20 +21,19 @@ def _slip(c: canvas.Canvas, l, run, top: float) -> None:
     W, _ = A4
     x0, x1 = 15 * mm, W - 15 * mm
     y = top - 12 * mm
-    c.drawImage(str(logo_path()), x0, y - 8 * mm, 14 * mm, 14 * mm, mask="auto", preserveAspectRatio=True)
+    # only the employee's own company - no logo
     c.setFillColorRGB(*RED)
     c.setFont("Helvetica-Bold", 15)
-    c.drawString(x0 + 17 * mm, y, run.company.name)
+    c.drawString(x0, y, run.company.name[:60])
     c.setFillColorRGB(0, 0, 0)
     c.setFont("Helvetica", 10)
-    c.drawString(x0 + 17 * mm, y - 5 * mm, f"Payslip - {month_name[run.month]} {run.year}"
+    c.drawString(x0, y - 5 * mm, f"Payslip - {month_name[run.month]} {run.year}"
                  + ("" if run.status == "FINAL" else "   (DRAFT)"))
     c.setFont("Helvetica", 8)
     c.setFillColorRGB(0.4, 0.4, 0.4)
-    c.drawRightString(x1, y, f"A {BRAND['name']} concern")
     addr = run.company.address or BRAND.get("address")      # all companies sit at the Head Office
     if addr:
-        c.drawRightString(x1, y - 4 * mm, addr[:70])
+        c.drawRightString(x1, y, addr[:75])
     c.setFillColorRGB(0, 0, 0)
     y -= 15 * mm
     c.setFont("Helvetica", 9)
@@ -131,12 +130,8 @@ def _slip(c: canvas.Canvas, l, run, top: float) -> None:
     c.drawRightString(x1, y - 15 * mm, "Authorised signature: ____________________")
     c.setFillColorRGB(0.45, 0.45, 0.45)
     from config import settings
-    from services.branding import PRODUCT_LOGO
-    try:
-        c.drawImage(str(PRODUCT_LOGO), x0, y - 26.5 * mm, 12 * mm, 7 * mm, mask="auto", preserveAspectRatio=True)
-    except Exception:  # noqa: BLE001
-        pass
-    c.drawString(x0 + 13 * mm, y - 24 * mm, f"SPhere Payroll · {settings.developer_credit}")
+    c.setFont("Helvetica", 7)
+    c.drawString(x0, y - 24 * mm, settings.developer_credit)
     c.setFillColorRGB(0, 0, 0)
 
 

@@ -65,7 +65,7 @@ public class MainActivity extends Activity {
     private static final String PREFS = "lailapunch";
     private static final int REQ_PERMS = 1;
     private static final int REQ_FILE = 2;
-    private static final String CREDIT = "Developed by: SPHere – 01617144755";
+    private static final String CREDIT = "Developed by: Laila Group IT Team – 01617144755";
 
     private SharedPreferences prefs;
     private WebView web;

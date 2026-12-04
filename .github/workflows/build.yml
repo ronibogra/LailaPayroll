@@ -72,7 +72,7 @@ jobs:
             --add-data "templates;templates" --add-data "static;static" `
             --collect-submodules uvicorn --collect-submodules sqlalchemy.dialects.sqlite `
             --hidden-import python_multipart --hidden-import multipart --hidden-import pyodbc `
-            --collect-data tzdata --collect-submodules reportlab --collect-submodules cryptography --collect-submodules zk --hidden-import PIL.Image --hidden-import PIL.ImageOps `
+            --collect-data tzdata --collect-all docx --collect-submodules reportlab --collect-submodules cryptography --collect-submodules zk --hidden-import PIL.Image --hidden-import PIL.ImageOps `
             run.py
           Get-ChildItem dist\LailaPayroll | Select-Object -First 10
 

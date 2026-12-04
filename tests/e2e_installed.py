@@ -685,6 +685,7 @@ def main():
     run2 = re.search(r"/payroll/run/(\d+)/payment.pdf", r.text).group(1)
     r = page(s, f"/payroll/run/{run2}/payment.pdf")
     ok(r.content[:4] == b"%PDF", "payment advice PDF")
+    ok(page(s, f"/payroll/run/{run2}/payment.docx").content[:2] == b"PK", "payment advice Word")
     wb = load_workbook(io.BytesIO(page(s, f"/payroll/run/{run2}/transfer.xlsx").content))
     ok(wb.sheetnames, "transfer workbook")
     ws = load_workbook(io.BytesIO(page(s, f"/payroll/run/{run2}/salary.xlsx").content))["Salary Sheet"]
@@ -699,7 +700,15 @@ def main():
     for f_ in ("payslips.pdf", "payment.pdf"):
         ok(page(s, f"/payroll/all/{month}/{f_}").content[:4] == b"%PDF", f"all companies {f_}")
     load_workbook(io.BytesIO(page(s, f"/payroll/all/{month}/salary.xlsx").content))
-    load_workbook(io.BytesIO(page(s, f"/payroll/all/{month}/transfer.xlsx").content))
+    wb = load_workbook(io.BytesIO(page(s, f"/payroll/all/{month}/transfer.xlsx").content))
+    codes_ = [r_[0].value for r_ in wb["Summary"].iter_rows(min_row=3) if r_[0].value]
+    ok(len(codes_) >= 2 and all(n.split(" ")[0] in codes_ for n in wb.sheetnames[1:]),
+       f"payment Excel organised by company: {codes_} {wb.sheetnames}")
+    r = page(s, f"/payroll/all/{month}/payment.docx")
+    ok(r.content[:2] == b"PK" and b"word/document.xml" in r.content, "payment letters as a Word file")
+    from zipfile import ZipFile
+    xml = ZipFile(io.BytesIO(r.content)).read("word/header1.xml").decode("utf-8", "ignore")
+    ok(any(c in xml for c in ("LAILA", "Laila")), "Word letter headed by the company")
     r = page(s, f"/payroll/inputs?company=all&month={month}&tab=tax", must="Ms. Karima")
     ok("Abdul Karim" in r.text and ">final</span>" in r.text, "all-company input screen")
     post(s, "/payroll/inputs", {"tab": "tax", "company_id": "all", "month": month, "emp": [kar, kid],

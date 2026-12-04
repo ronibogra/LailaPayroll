@@ -12,3 +12,4 @@ pyzk>=0.9
 pillow>=10
 tzdata
 pyodbc>=5.1    # only used if you switch to SQL Server
+python-docx>=1.1,<2

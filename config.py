@@ -34,7 +34,7 @@ def _secret() -> str:
 class Settings(BaseSettings):
     app_name: str = "SPhere Payroll"
     group_name: str = "LAILA GROUP"
-    developer_credit: str = "Developed by: SPHere – 01617144755"
+    developer_credit: str = "Developed by: Laila Group IT Team – 01617144755"
     host: str = "0.0.0.0"
     port: int = 8585                      # HTTP: office PCs + ZKTeco machines (ADMS push)
     https_port: int = 8443                # HTTPS: mobile attendance (self-signed cert made on first start)

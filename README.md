@@ -4,7 +4,7 @@ Attendance and payroll for the head office, which also handles staff of other La
 Punches come **directly from the ZKTeco and Hikvision face machines**. There is no link to GTRHRIS
 or any other old system, and no old data is carried over.
 
-Developed by: SPHere – 01617144755
+Developed by: Laila Group IT Team – 01617144755
 
 ## Install: one click
 

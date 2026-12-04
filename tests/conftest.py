@@ -15,6 +15,6 @@ except ImportError:
     cfg = types.ModuleType("config")
     cfg.DATA_DIR = _tmp
     cfg.settings = types.SimpleNamespace(timezone_offset_hours=6, group_name="LAILA GROUP",
-                                         developer_credit="Developed by: SPHere – 01617144755",
+                                         developer_credit="Developed by: Laila Group IT Team – 01617144755",
                                          db_url=f"sqlite:///{_tmp / 'laila_payroll.db'}", backup_keep_days=30)
     sys.modules["config"] = cfg

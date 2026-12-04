@@ -36,19 +36,26 @@
 <div class="panel" id="payment"><h3>Salary payment (disbursement)</h3>
 <div class="cards" style="margin:6px 0 10px">{% for k, label in modes.items() %}<div class="metric"><span>{{ label }}</span><strong>Tk {{ '{:,.0f}'.format(by_mode.get(k, 0)) }}</strong><small class="hint" style="margin:0">{{ count_mode[k] }} people</small></div>{% endfor %}</div>
 {% if pay_problems %}<div class="alert info"><b>Fix before paying ({{ pay_problems|length }}):</b><br>{{ pay_problems[:15]|join('<br>')|safe }}{% if pay_problems|length > 15 %}<br>…{% endif %}<br><small>Change pay mode, bank and account / wallet no. in the employee profile, then process the payroll again.</small></div>{% endif %}
-<a class="btn" href="{{ run_base }}/payment.pdf" target="_blank">🏦 Bank advice letter + cash &amp; mobile sheets (PDF)</a>
-<a class="btn sec" href="{{ run_base }}/transfer.xlsx">Bank / bKash / Nagad upload file (Excel)</a>
+<p class="hint" style="margin:0 0 6px">Bank advice letters, mobile banking list and cash sheet - {{ 'one section per company, each with its own heading and salary account' if all_mode else 'headed by ' ~ company.name }}:</p>
+<a class="btn" href="{{ run_base }}/payment.pdf" target="_blank">🏦 PDF</a>
+<a class="btn sec" href="{{ run_base }}/transfer.xlsx">Excel (summary + sheet per company / bank)</a>
+<a class="btn sec" href="{{ run_base }}/payment.docx">Word (to edit)</a>
+{% if all_mode and company_banks %}<div class="table-wrap" style="margin-top:10px"><table><tr><th>Company</th><th>Salary account used in the letters</th><th></th></tr>
+{% for c, b, own in company_banks %}<tr><td>{{ c.code }} - {{ c.name }}</td><td>{{ b.bank_name or 'not set' }} {{ b.branch }} {{ b.account_no }}{% if not own %} <span class="hint">(Head Office account - this company has none)</span>{% endif %}</td><td><a href="/payroll?company={{ c.id }}&month={{ mval }}#payment">Set {{ c.code }} account</a></td></tr>{% endfor %}</table></div>{% endif %}
 {% if run.status != 'FINAL' %}<p class="hint" style="margin-top:8px">Print the bank letter after the payroll is finalized - draft letters are marked DRAFT.</p>{% endif %}
 {% if 'payroll.finalize' in user.perms %}<details style="margin-top:10px" {{ 'open' if not bank.account_no }}><summary><b>{{ 'Head Office (all companies)' if all_mode else company.code }} salary account</b> (debited by the bank): {{ bank.bank_name or 'not set' }} {{ bank.account_no }}</summary>
 <form method="post" action="/payroll/bank-settings"><input type="hidden" name="company_id" value="{{ cid }}"><input type="hidden" name="month" value="{{ mval }}"><div class="form-grid">
 <div><label>Bank</label><input name="bank_name" value="{{ bank.bank_name }}" placeholder="e.g. Dutch-Bangla Bank PLC"></div>
-<div><label>Branch</label><input name="branch" value="{{ bank.branch }}" placeholder="e.g. Motijheel Branch, Dhaka"></div>
+<div><label>Branch</label><input name="branch" value="{{ bank.branch }}" placeholder="e.g. Uttara Branch"></div>
+<div><label>Branch address</label><input name="branch_address" value="{{ bank.branch_address }}" placeholder="e.g. House 1, Sector 7, Uttara, Dhaka"></div>
+<div><label>Routing no.</label><input name="routing_no" value="{{ bank.routing_no }}" placeholder="9 digits"></div>
+<div><label>Letter addressed to</label><input name="addressed_to" value="{{ bank.addressed_to }}" placeholder="The Manager"></div>
 <div><label>Account name</label><input name="account_name" value="{{ bank.account_name }}" placeholder="{{ company.name }}"></div>
 <div><label>Account no.</label><input name="account_no" value="{{ bank.account_no }}"></div>
 <div><label>Signatory 1</label><input name="signatory1" value="{{ bank.signatory1 }}" placeholder="e.g. Managing Director"></div>
 <div><label>Signatory 2</label><input name="signatory2" value="{{ bank.signatory2 }}" placeholder="e.g. Chief Financial Officer"></div>
 </div><p><button class="sec">Save account</button></p></form>
-<p class="hint">With this set, one letter goes to your bank for all staff; accounts in other banks are marked for BEFTN. Without it, one letter is made per employee bank.</p></details>{% endif %}
+<p class="hint">With this set, one letter goes to {{ 'each company\'s' if all_mode else 'your' }} bank for all staff; accounts in other banks are marked for BEFTN. Without it, one letter is made per employee bank. {% if all_mode %}This Head Office account is used for companies that have no account of their own.{% else %}If this company has no account, the Head Office account (Payroll → all companies) is used.{% endif %}</p></details>{% endif %}
 </div>
 {{ report_bar(r) }}
 {% call(l) report_table(r) %}<a href="{{ run_base }}/payslips.pdf?employee_code={{ l.employee_code }}" target="_blank">payslip</a>{% if 'payroll.edit' in user.perms and run.status != 'FINAL' %} · <a href="/payroll/line?company={{ l.run.company_id }}&month={{ mval }}&emp={{ l.employee_id }}">edit</a>{% endif %}{% if l.edited %} <span class="tag DRAFT" title="edited by Admin">edited</span>{% endif %}{% endcall %}

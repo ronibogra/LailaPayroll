@@ -56,6 +56,7 @@ from timeutil import parse_month as _parse_month
 
 BASE_DIR = Path(__file__).resolve().parent
 MOBILE_COOKIE = "laila_mobile"
+DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 OPEN_PATHS = ("/setup", "/static", "/iclock", "/health", "/m", "/brand", "/https/ca", "/app")
 
@@ -3150,6 +3151,11 @@ def payroll_page(request: Request, month: str = "", company: str = "", user=Depe
         company = NS(id=0, code="ALL", name=f"all companies ({', '.join(c.code for c in comps)})")
         run_base = f"/payroll/all/{y:04d}-{m:02d}"
         bank = disb.company_bank(db, 0)
+        company_banks = []
+        for c in comps:
+            own = disb.company_bank(db, c.id)
+            has = bool(own.get("bank_name") or own.get("account_no"))
+            company_banks.append((c, own if has else bank, has))
     else:
         cid = company_filter(user, company) or (comps[0].id if comps else None)
         check_company(user, cid)
@@ -3158,6 +3164,7 @@ def payroll_page(request: Request, month: str = "", company: str = "", user=Depe
         company = db.get(Company, cid) if cid else None
         run_base = f"/payroll/run/{run.id}" if run else ""
         bank = disb.company_bank(db, cid) if cid else {}
+        company_banks = []
     totals = {k: sum((getattr(l, k) or 0) for l in lines) for k in
               ("earned_gross", "ot_amount", "absent_deduction", "total_deductions", "net_pay", "custom_additions",
                "late_deduction")} if lines else {}
@@ -3167,7 +3174,7 @@ def payroll_page(request: Request, month: str = "", company: str = "", user=Depe
     return render(request, "payroll.html", user, y=y, m=m, run=run, lines=lines, totals=totals, by_mode=by_mode,
                   companies=comps, cid=cid, company=company, runs=runs, all_mode=all_mode, run_base=run_base,
                   warn_count=sum(1 for l in lines if l.warnings), r=r,
-                  bank=bank, pay_problems=disb.problems(lines),
+                  bank=bank, pay_problems=disb.problems(lines), company_banks=company_banks,
                   count_mode=pay_tot["people"],
                   modes=disb.MODES, by_company={c.code: (len(runs[c.id].lines), runs[c.id].status) if c.id in runs else None
                                                  for c in comps})
@@ -3178,8 +3185,6 @@ def payroll_all_files(ym: str, what: str, employee_code: str = "", user=Depends(
                       db: Session = Depends(get_db)):
     """All companies together: salary.xlsx, payslips.pdf, payment.pdf, transfer.xlsx."""
     need(user, "payroll.view", "reports.export")
-    from types import SimpleNamespace as NS
-    from services.branding import BRAND
     y, m = parse_month(ym)
     comps, runs = _all_runs(db, user, y, m)
     if not runs:
@@ -3194,16 +3199,16 @@ def payroll_all_files(ym: str, what: str, employee_code: str = "", user=Depends(
         sel = [l for l in lines if not employee_code or l.employee_code == employee_code]
         return Response(payslips_pdf(None, sel), media_type="application/pdf",
                         headers={"Content-Disposition": f'inline; filename="payslips-{employee_code or "all"}-{tag}.pdf"'})
-    status = _all_status(comps, runs)
-    group = NS(company=NS(name=BRAND["name"], code="ALL", address=BRAND.get("address") or ""), year=y, month=m,
-               status="FINAL" if status == "FINAL" else "DRAFT", lines=lines)
+    sections = disb.company_sections(db, runs)
     if what == "payment.pdf":
-        return Response(disb.payment_pdf(group, disb.company_bank(db, 0), now_local().date()),
-                        media_type="application/pdf",
+        return Response(disb.payment_pdf(sections, y, m, now_local().date()), media_type="application/pdf",
                         headers={"Content-Disposition": f'inline; filename="payment-all-companies-{tag}.pdf"'})
+    if what == "payment.docx":
+        return Response(disb.payment_docx(sections, y, m, now_local().date()), media_type=DOCX,
+                        headers={"Content-Disposition": f'attachment; filename="payment-all-companies-{tag}.docx"'})
     if what == "transfer.xlsx":
-        return Response(disb.transfer_xlsx(group), media_type=XLSX,
-                        headers={"Content-Disposition": f"attachment; filename=bank-transfer-all-companies-{tag}.xlsx"})
+        return Response(disb.transfer_xlsx(sections, y, m), media_type=XLSX,
+                        headers={"Content-Disposition": f"attachment; filename=salary-payment-all-companies-{tag}.xlsx"})
     raise HTTPException(404, "Unknown file")
 
 
@@ -3289,7 +3294,7 @@ def payroll_payment_pdf(run_id: int, user=Depends(page_user), db: Session = Depe
     need(user, "payroll.view", "reports.export")
     run = _run_for(db, user, run_id)
     audit(db, user, "PAYMENT_ADVICE", f"{run.company.code} {run.year}-{run.month:02d}")
-    return Response(disb.payment_pdf(run, disb.company_bank(db, run.company_id), now_local().date()),
+    return Response(disb.payment_pdf(disb.company_sections(db, [run]), run.year, run.month, now_local().date()),
                     media_type="application/pdf", headers={
                         "Content-Disposition": f'inline; filename="payment-{run.company.code}-{run.year}-{run.month:02d}.pdf"'})
 
@@ -3299,8 +3304,19 @@ def payroll_transfer_xlsx(run_id: int, user=Depends(page_user), db: Session = De
     need(user, "payroll.view", "reports.export")
     run = _run_for(db, user, run_id)
     audit(db, user, "PAYMENT_FILE", f"{run.company.code} {run.year}-{run.month:02d}")
-    return Response(disb.transfer_xlsx(run), media_type=XLSX, headers={
-        "Content-Disposition": f"attachment; filename=bank-transfer-{run.company.code}-{run.year}-{run.month:02d}.xlsx"})
+    return Response(disb.transfer_xlsx(disb.company_sections(db, [run]), run.year, run.month), media_type=XLSX,
+                    headers={"Content-Disposition":
+                             f"attachment; filename=salary-payment-{run.company.code}-{run.year}-{run.month:02d}.xlsx"})
+
+
+@app.get("/payroll/run/{run_id}/payment.docx")
+def payroll_payment_docx(run_id: int, user=Depends(page_user), db: Session = Depends(get_db)):
+    need(user, "payroll.view", "reports.export")
+    run = _run_for(db, user, run_id)
+    audit(db, user, "PAYMENT_ADVICE", f"{run.company.code} {run.year}-{run.month:02d} word")
+    return Response(disb.payment_docx(disb.company_sections(db, [run]), run.year, run.month, now_local().date()),
+                    media_type=DOCX, headers={
+                        "Content-Disposition": f'attachment; filename="payment-{run.company.code}-{run.year}-{run.month:02d}.docx"'})
 
 
 @app.post("/payroll/bank-settings")

@@ -20,8 +20,8 @@
 AppId={{{#AppGuid}}
 AppName={#AppName}
 AppVersion={#AppVersion}
-AppPublisher=SPHere - 01617144755
-AppComments=Developed by: SPHere - 01617144755
+AppPublisher=Laila Group IT Team - 01617144755
+AppComments=Developed by: Laila Group IT Team - 01617144755
 DefaultDirName={commonpf64}\LailaPayroll
 UninstallDisplayIcon={app}\LailaPayroll.exe
 UninstallDisplayName={#AppName}
