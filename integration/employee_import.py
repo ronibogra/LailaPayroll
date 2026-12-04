@@ -67,7 +67,7 @@ def template_bytes() -> bytes:
         "Existing employees (same employee_code) are updated; EMPTY cells keep the old value.",
         "gross: salary is split automatically into basic/house rent/medical/transport/food (Settings > pay policy).",
         "If you fill basic, also fill house_rent, medical, transport, food: they must add up to gross.",
-        "payment_mode: CASH, BANK or MOBILE. status: ACTIVE or INACTIVE. Dates: YYYY-MM-DD or real Excel dates.",
+        "payment_mode: BANK (default), CASH or MOBILE. status: ACTIVE or INACTIVE. Dates: YYYY-MM-DD or real Excel dates.",
         "shift_code must exist on the Shifts page (empty = GENERAL shift). Photos are added on the employee page.",
         "weekly_off: the employee's own day(s) off, e.g. Fri, or Sat,Sun, or NONE (works every day). Empty = shift / Settings.",
         "monthly_tax: income tax (TDS) in Tk deducted every month (Payroll > Tax can change one month).",
@@ -307,7 +307,7 @@ def import_employees(db: Session, content: bytes, only_company_id: int | None = 
             notes["renamed"].append(f"{old_code} → {new_code}")
         e = existing.get(p["employee_code"])
         if e is None:
-            e = Employee(employee_code=p["employee_code"], employment_status="ACTIVE", payment_mode="CASH")
+            e = Employee(employee_code=p["employee_code"], employment_status="ACTIVE", payment_mode="BANK")
             db.add(e)
             existing[e.employee_code] = e
             added += 1

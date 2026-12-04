@@ -686,6 +686,19 @@ def main():
     r = page(s, f"/payroll/run/{run2}/payment.pdf")
     ok(r.content[:4] == b"%PDF", "payment advice PDF")
     ok(page(s, f"/payroll/run/{run2}/payment.docx").content[:2] == b"PK", "payment advice Word")
+    # company's own logo: on its payslips, letters and payment sheets
+    lg = io.BytesIO()
+    Image.new("RGB", (200, 200), (0, 120, 60)).save(lg, "PNG")
+    post(s, "/settings/companies", {"company_id": "2", "code": "LTL", "name": "Laila Textiles Ltd", "active": "1",
+                                     "address": "BGMEA Complex, Floor/Block-8 West Side, Lift-9, House 7/7A, Road-06, "
+                                                "Sector 17, Block H-01, Uttara, Dhaka-1230"},
+         files={"logo": ("ltl.png", lg.getvalue(), "image/png")}, must="Company LTL saved")
+    ok('src="/brand/company/2.png' in page(s, "/settings").text, "company logo shown in Settings")
+    ok(s.get(BASE + "/brand/company/2.png", timeout=30).content[:4] == b"\x89PNG", "company logo file")
+    ok(page(s, f"/payroll/run/{run2}/payslips.pdf").content[:4] == b"%PDF", "payslips with the company logo")
+    ok(page(s, f"/payroll/run/{run2}/payment.pdf").content[:4] == b"%PDF", "payment sheets with the company logo")
+    ok(page(s, f"/payroll/run/{run2}/payment.docx").content[:2] == b"PK", "Word with the company logo")
+    ok("<option selected>BANK</option>" in page(s, "/employees/new").text, "new employees: Bank payment by default")
     wb = load_workbook(io.BytesIO(page(s, f"/payroll/run/{run2}/transfer.xlsx").content))
     ok(wb.sheetnames, "transfer workbook")
     ws = load_workbook(io.BytesIO(page(s, f"/payroll/run/{run2}/salary.xlsx").content))["Salary Sheet"]

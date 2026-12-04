@@ -336,15 +336,25 @@ def payment_pdf(sections, y: int, m: int, letter_date: date | None = None) -> by
         story.pop()
 
     def decorate(canv, doc):
+        from services.branding import company_logo
         comp = state["company"]
         canv.saveState()
         if comp is not None:
+            tx = 15 * mm
+            logo = company_logo(getattr(comp, "id", None))
+            if logo:
+                try:
+                    canv.drawImage(str(logo), 15 * mm, H - 23 * mm, 13 * mm, 13 * mm, mask="auto",
+                                   preserveAspectRatio=True)
+                    tx = 31 * mm
+                except Exception:  # noqa: BLE001
+                    pass
             canv.setFillColor(colors.HexColor("#E8332F"))
             canv.setFont("Helvetica-Bold", 15)
-            canv.drawString(15 * mm, H - 16 * mm, comp.name[:70])
+            canv.drawString(tx, H - 16 * mm, comp.name[:60])
             canv.setFillColor(colors.HexColor("#555555"))
             canv.setFont("Helvetica", 8.5)
-            canv.drawString(15 * mm, H - 21 * mm, ((comp.address or BRAND.get("address") or "")[:115]))
+            canv.drawString(tx, H - 21 * mm, ((comp.address or BRAND.get("address") or "")[:105]))
             canv.setStrokeColor(colors.HexColor("#E8332F"))
             canv.line(15 * mm, H - 25 * mm, W - 15 * mm, H - 25 * mm)
             if state["status"] != "FINAL":
@@ -404,6 +414,14 @@ def payment_docx(sections, y: int, m: int, letter_date: date | None = None) -> b
             section.header.is_linked_to_previous = False
             hp = section.header.paragraphs[0]
             hp.text = ""
+            from services.branding import company_logo
+            logo = company_logo(getattr(comp, "id", None))
+            if logo:
+                try:
+                    hp.add_run().add_picture(str(logo), height=Mm(11))
+                    hp.add_run("  ")
+                except Exception:  # noqa: BLE001
+                    pass
             r = hp.add_run(comp.name)
             r.bold, r.font.size, r.font.color.rgb = True, Pt(15), RGBColor(0xE8, 0x33, 0x2F)
             hp2 = section.header.add_paragraph(comp.address or BRAND.get("address") or "")

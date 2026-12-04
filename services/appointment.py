@@ -252,7 +252,9 @@ def letter_pdf(e, values: dict, tpl: dict, components=(), acceptance: bool = Tru
     def decorate(canv, doc):
         canv.saveState()
         try:
-            canv.drawImage(str(logo_path()), 15 * mm, H - 27 * mm, 17 * mm, 17 * mm, mask="auto", preserveAspectRatio=True)
+            from services.branding import company_logo
+            canv.drawImage(str(company_logo(getattr(e, "company_id", None)) or logo_path()), 15 * mm, H - 27 * mm,
+                           17 * mm, 17 * mm, mask="auto", preserveAspectRatio=True)
         except Exception:  # noqa: BLE001
             pass
         canv.setFillColor(colors.HexColor("#E8332F"))

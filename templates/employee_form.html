@@ -45,7 +45,7 @@
 <div><label><input type="checkbox" name="auto_split" value="1" {{ 'checked' if not e or not e.basic }}> Split gross automatically (pay policy)</label></div>
 {% for fld,lbl in [('basic','Basic'),('house_rent','House rent'),('medical','Medical'),('transport','Transport'),('food','Food')] %}
 <div><label>{{ lbl }}</label><input name="{{ fld }}" value="{{ e[fld] if e else '' }}"></div>{% endfor %}
-<div><label>Payment mode</label><select name="payment_mode">{% for m in ('CASH','BANK','MOBILE') %}<option {{ 'selected' if e and e.payment_mode == m }}>{{ m }}</option>{% endfor %}</select></div>
+<div><label>Payment mode</label><select name="payment_mode">{% for m in ('BANK','CASH','MOBILE') %}<option {{ 'selected' if (e and e.payment_mode == m) or (not e and m == 'BANK') }}>{{ m }}</option>{% endfor %}</select></div>
 {{ f('bank_name', 'Bank / wallet (bKash, Nagad...)') }}{{ f('account_no', 'Account / wallet number') }}
 <div><label>Monthly tax / TDS (Tk, deducted every month)</label><input name="monthly_tax" value="{{ e.monthly_tax if e and e.monthly_tax else '' }}" placeholder="0"></div>
 <div><label>Split pay (part bank / wallet, rest cash)</label><div style="display:flex;gap:6px"><select name="split_mode"><option value="">No - all by pay mode</option><option value="FIXED" {{ 'selected' if e and e.split_mode == 'FIXED' }}>Fixed Tk to bank, rest cash</option><option value="PERCENT" {{ 'selected' if e and e.split_mode == 'PERCENT' }}>% to bank, rest cash</option></select>

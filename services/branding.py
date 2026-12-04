@@ -29,7 +29,7 @@ def refresh(db) -> dict:
     return BRAND
 
 
-def save_logo(content: bytes) -> None:
+def save_logo(content: bytes, company_id: int | None = None) -> None:
     from PIL import Image, ImageOps
     if not content:
         raise ValueError("empty logo file")
@@ -44,8 +44,22 @@ def save_logo(content: bytes) -> None:
         img = img.crop(bbox)
     img.thumbnail((512, 512))
     BRAND_DIR.mkdir(parents=True, exist_ok=True)
-    img.save(LOGO_FILE, "PNG")
-    BRAND["logo_version"] = int(LOGO_FILE.stat().st_mtime)
+    target = company_logo_file(company_id) if company_id else LOGO_FILE
+    img.save(target, "PNG")
+    if not company_id:
+        BRAND["logo_version"] = int(LOGO_FILE.stat().st_mtime)
+
+
+def company_logo_file(company_id: int) -> Path:
+    return BRAND_DIR / f"company_{int(company_id)}.png"
+
+
+def company_logo(company_id: int | None) -> Path | None:
+    """The company's own logo (Settings > Companies), or None."""
+    if not company_id:
+        return None
+    p = company_logo_file(company_id)
+    return p if p.exists() else None
 
 
 def reset_logo() -> None:

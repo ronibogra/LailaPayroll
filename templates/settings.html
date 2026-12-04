@@ -44,12 +44,14 @@
 {% if admin %}
 <div class="grid2">
 <div class="panel"><h3>Companies</h3>
-<div class="table-wrap"><table><tr><th>Code</th><th>Name</th><th>Address (on payslips)</th><th>Active</th></tr>
-{% for c in all_companies %}<tr><td><b>{{ c.code }}</b></td><td>{{ c.name }}</td><td>{{ c.address or '' }}</td><td>{{ 'yes' if c.active else 'no' }}</td></tr>{% endfor %}</table></div>
-<form method="post" action="/settings/companies" style="margin-top:12px"><div class="form-grid">
+<div class="table-wrap"><table><tr><th>Logo</th><th>Code</th><th>Name</th><th>Address (on payslips)</th><th>Active</th></tr>
+{% for c in all_companies %}<tr><td>{% if c.id in company_logos %}<img src="/brand/company/{{ c.id }}.png?v={{ company_logos[c.id] }}" alt="" style="height:30px;max-width:70px;object-fit:contain">{% else %}<span class="hint">-</span>{% endif %}</td><td><b>{{ c.code }}</b></td><td>{{ c.name }}</td><td>{{ c.address or '' }}</td><td>{{ 'yes' if c.active else 'no' }}</td></tr>{% endfor %}</table></div>
+<form method="post" action="/settings/companies" enctype="multipart/form-data" style="margin-top:12px"><div class="form-grid">
 <div><label>Edit existing (or leave for new)</label><select name="company_id"><option value="">+ New company</option>{% for c in all_companies %}<option value="{{ c.id }}">{{ c.code }}</option>{% endfor %}</select></div>
 <div><label>Code</label><input name="code" required maxlength="20"></div><div><label>Name</label><input name="name" required></div>
-<div><label>Address</label><input name="address"></div><div><label><input type="checkbox" name="active" value="1" checked> Active</label></div></div>
+<div><label>Address</label><input name="address"></div><div><label><input type="checkbox" name="active" value="1" checked> Active</label></div>
+<div><label>Company logo (PNG / JPG - on payslips, letters and payment sheets)</label><input type="file" name="logo" accept="image/*"></div>
+<div><label><input type="checkbox" name="remove_logo" value="1"> Remove the logo</label></div></div>
 <p><button>Save company</button></p></form>
 {{ import_box("companies", "companies") }}</div>
 <div class="panel"><h3>Weekly off day &amp; office location</h3>

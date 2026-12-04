@@ -21,19 +21,33 @@ def _slip(c: canvas.Canvas, l, run, top: float) -> None:
     W, _ = A4
     x0, x1 = 15 * mm, W - 15 * mm
     y = top - 12 * mm
-    # only the employee's own company - no logo
+    # the employee's own company: its own logo (Settings > Companies) and name; the address wraps, never cut off
+    from reportlab.lib.utils import simpleSplit
+    from services.branding import company_logo
+    tx = x0
+    logo = company_logo(run.company_id)
+    if logo:
+        try:
+            c.drawImage(str(logo), x0, y - 7.5 * mm, 13 * mm, 13 * mm, mask="auto", preserveAspectRatio=True,
+                        anchor="sw")
+            tx = x0 + 15.5 * mm
+        except Exception:  # noqa: BLE001
+            tx = x0
     c.setFillColorRGB(*RED)
     c.setFont("Helvetica-Bold", 15)
-    c.drawString(x0, y, run.company.name[:60])
+    c.drawString(tx, y, run.company.name[:48])
     c.setFillColorRGB(0, 0, 0)
     c.setFont("Helvetica", 10)
-    c.drawString(x0, y - 5 * mm, f"Payslip - {month_name[run.month]} {run.year}"
+    c.drawString(tx, y - 5 * mm, f"Payslip - {month_name[run.month]} {run.year}"
                  + ("" if run.status == "FINAL" else "   (DRAFT)"))
-    c.setFont("Helvetica", 8)
+    c.setFont("Helvetica", 7.8)
     c.setFillColorRGB(0.4, 0.4, 0.4)
     addr = run.company.address or BRAND.get("address")      # all companies sit at the Head Office
     if addr:
-        c.drawRightString(x1, y, addr[:75])
+        width = (x1 - x0) * 0.46
+        lines = simpleSplit(" ".join(addr.split()), "Helvetica", 7.8, width)[:3]
+        for i, ln in enumerate(lines):
+            c.drawRightString(x1, y + 1 * mm - i * 3.4 * mm, ln)
     c.setFillColorRGB(0, 0, 0)
     y -= 15 * mm
     c.setFont("Helvetica", 9)

@@ -97,7 +97,7 @@ class Employee(Base):
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     allow_mobile: Mapped[bool] = mapped_column(Boolean, default=False)    # may punch from phone
     mobile_pin_hash: Mapped[str | None] = mapped_column(String(300), nullable=True)
-    payment_mode: Mapped[str] = mapped_column(String(10), default="CASH")  # CASH / BANK / MOBILE
+    payment_mode: Mapped[str] = mapped_column(String(10), default="BANK")  # BANK (default) / CASH / MOBILE
     # part to bank / wallet when the rest is paid in cash: "" = all by pay mode, FIXED = Tk amount, PERCENT = % of net
     split_mode: Mapped[str] = mapped_column(String(10), default="")
     split_value: Mapped[Decimal] = mapped_column(Money, default=0)

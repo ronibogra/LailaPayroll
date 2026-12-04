@@ -2094,7 +2094,7 @@ async def employee_save(request: Request, user=Depends(page_user), db: Session =
         if can_salary:          # salary, pay mode and OT eligibility only for roles with "salary.edit"
             e.gross = g
             e.basic, e.house_rent, e.medical, e.transport, e.food = parts
-            e.payment_mode = val("payment_mode") or "CASH"
+            e.payment_mode = val("payment_mode") or "BANK"
             e.bank_name, e.account_no = val("bank_name") or None, val("account_no") or None
             sm = val("split_mode") if val("split_mode") in ("FIXED", "PERCENT") else ""
             sv = dec(val("split_value"), "Bank part") if sm else Decimal(0)
@@ -2118,7 +2118,7 @@ async def employee_save(request: Request, user=Depends(page_user), db: Session =
                 e.ot_eligible = True
         elif not emp_id:
             e.gross = e.basic = e.house_rent = e.medical = e.transport = e.food = Decimal(0)
-            e.payment_mode, e.ot_eligible = "CASH", True
+            e.payment_mode, e.ot_eligible = "BANK", True
         for k in PROFILE_FIELDS:
             setattr(e, k, val(k)[:300] or None if k != "notes" else val(k) or None)
         if can_mobile:          # mobile punch and PIN: Admin only
@@ -3937,6 +3937,8 @@ def settings_page(request: Request, policy_company: str = "", user=Depends(page_
                   r=report_ctx(db, user, "holidays", {}), weekend=sorted(weekend_set(db)), lat=lat, lon=lon, radius=radius,
                   companies=visible_companies(db, user),
                   all_companies=db.scalars(select(Company).order_by(Company.code)).all(),
+                  company_logos={c.id: int(p.stat().st_mtime) for c in db.scalars(select(Company))
+                                 if (p := branding.company_logo(c.id))},
                   data_dir=str(DATA_DIR), db_kind="SQLite" if settings.db_url.startswith("sqlite") else "SQL Server")
 
 
@@ -3981,10 +3983,21 @@ async def settings_general(request: Request, user=Depends(page_user), db: Sessio
     return go("/settings", msg="Saved - process the month again if the weekly off day changed")
 
 
+@app.get("/brand/company/{cid}.png")
+def company_logo_img(cid: int):
+    p = branding.company_logo(cid)
+    if not p:
+        raise HTTPException(404, "No logo for this company")
+    return FileResponse(p, media_type="image/png", headers={"Cache-Control": "no-cache"})
+
+
 @app.post("/settings/companies")
-def company_save(company_id: str = Form(""), code: str = Form(...), name: str = Form(...), address: str = Form(""),
-                 active: str = Form(""), user=Depends(page_user), db: Session = Depends(get_db)):
+async def company_save(request: Request, company_id: str = Form(""), code: str = Form(...), name: str = Form(...),
+                       address: str = Form(""), active: str = Form(""), remove_logo: str = Form(""),
+                       user=Depends(page_user), db: Session = Depends(get_db)):
     need(user, "company.manage")
+    f = await request.form()
+    logo = f.get("logo")
     code = code.strip().upper()[:20]
     c = db.get(Company, int(company_id)) if company_id else Company()
     if db.scalar(select(Company).where(Company.code == code, Company.id != (c.id or 0))):
@@ -3994,6 +4007,13 @@ def company_save(company_id: str = Form(""), code: str = Form(...), name: str = 
         db.add(c)
     audit(db, user, "COMPANY_SAVE", f"{code} {name}", commit=False)
     db.commit()
+    try:
+        if logo is not None and getattr(logo, "filename", ""):
+            branding.save_logo(await logo.read(), company_id=c.id)
+        elif remove_logo:
+            branding.company_logo_file(c.id).unlink(missing_ok=True)
+    except ValueError as exc:
+        return go("/settings", err=f"Company {code} saved, but the logo: {exc}")
     return go("/settings", msg=f"Company {code} saved")
 
 
