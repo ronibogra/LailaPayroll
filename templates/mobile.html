@@ -43,9 +43,9 @@
   <p class="hint" style="margin:8px 0">P present · L late · ½ in only · A absent · LV leave · W weekly off · H holiday</p></div>
   {% elif tab == 'pay' %}
   <div class="panel"><h3>My payslips</h3>
-  {% for l, run in slips %}<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #eee">
-  <div><b>{{ month_name[run.month] }} {{ run.year }}</b><div class="hint" style="margin:0">Net pay Tk {{ '{:,.0f}'.format(l.net_pay) }} · {{ l.present_days }} days present</div></div>
-  <a class="btn sec" href="/m/payslip/{{ run.id }}.pdf" target="_blank">PDF</a></div>
+  {% for l, run in slips %}<a class="slip-row" href="/m/payslip/{{ run.id }}">
+  <div><b>{{ month_name[run.month] }} {{ run.year }}</b><span>{{ l.present_days }} days present</span></div>
+  <div class="r"><b>৳ {{ '{:,.0f}'.format(l.net_pay) }}</b><span>net pay ›</span></div></a>
   {% else %}<p class="hint">No payslip yet. Payslips appear here after the month's payroll is finalized.</p>{% endfor %}</div>
   {% elif tab != 'leave' %}
   <div class="clock" id="clock">--:--</div><div class="date" id="date"></div>

@@ -5074,6 +5074,33 @@ async def mobile_punch(request: Request, latitude: float = Form(...), longitude:
             "map": f"https://maps.google.com/?q={log.latitude:.6f},{log.longitude:.6f}"}
 
 
+@app.get("/m/payslip/{run_id}", response_class=HTMLResponse)
+def mobile_payslip_view(request: Request, run_id: int, db: Session = Depends(get_db)):
+    """An employee's own payslip shown on the phone screen (no PDF download needed)."""
+    from reports.payslip import slip_items
+    from services.appointment import taka_words
+    emp = mobile_employee(request, db)
+    if not emp:
+        return go("/m", err="Please log in again")
+    run = db.get(PayrollRun, run_id)
+    line = next((l for l in run.lines if l.employee_id == emp.id), None) if run and run.status == "FINAL" else None
+    if not line:
+        return go("/m?tab=pay", err="Payslip not available")
+    earn, ded = slip_items(line)
+    mine = db.execute(select(PayrollRun.id, PayrollRun.year, PayrollRun.month).join(
+        PayrollLine, PayrollLine.run_id == PayrollRun.id).where(PayrollLine.employee_id == emp.id,
+                                                              PayrollRun.status == "FINAL")
+        .order_by(PayrollRun.year, PayrollRun.month)).all()
+    pos = next((i for i, r in enumerate(mine) if r[0] == run.id), 0)
+    first, last = month_bounds(run.year, run.month)
+    audit(db, f"mobile:{emp.employee_code}", "PAYSLIP_SELF_VIEW", f"{run.year}-{run.month:02d}")
+    acc = line.account_no or ""
+    return render(request, "mobile_payslip.html", None, emp=emp, l=line, run=run, earn=earn, ded=ded,
+                  words=taka_words(line.net_pay or 0), first=first, last=last,
+                  acc=("•••• " + acc[-4:]) if len(acc) > 4 else acc,
+                  prev=mine[pos - 1] if pos > 0 else None, nxt=mine[pos + 1] if pos + 1 < len(mine) else None)
+
+
 @app.get("/m/payslip/{run_id}.pdf")
 def mobile_payslip(request: Request, run_id: int, db: Session = Depends(get_db)):
     """An employee's own payslip (finalized months only) from the phone."""

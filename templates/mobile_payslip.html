@@ -1,0 +1,39 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Payslip {{ month_name[run.month] }} {{ run.year }}</title><link rel="icon" href="/brand/logo.png?v={{ brand.logo_version }}"><link rel="stylesheet" href="/static/css/style.css"></head>
+<body><div class="m-wrap">
+<div class="ps-nav"><a href="/m?tab=pay">‹ My payslips</a>
+<span>{% if prev %}<a href="/m/payslip/{{ prev[0] }}">‹ {{ month_name[prev[2]][:3] }}</a>{% endif %}{% if prev and nxt %} &nbsp; {% endif %}{% if nxt %}<a href="/m/payslip/{{ nxt[0] }}">{{ month_name[nxt[2]][:3] }} ›</a>{% endif %}</span></div>
+<div class="panel">
+<div class="ps-head"><h2>Payslip — {{ month_name[run.month] }} {{ run.year }}</h2>
+<p>{{ first.strftime('%d %b %Y') }} – {{ last.strftime('%d %b %Y') }}{% if run.finalized_at %} · paid {{ run.finalized_at.strftime('%d %b %Y') }}{% endif %}</p>
+<p>{{ l.full_name }} · ID {{ l.employee_code }}<br>{{ l.designation or '' }}{% if l.department %} · {{ l.department }}{% endif %} · {{ run.company.name }}</p></div>
+
+<div class="ps-net"><b>Net pay</b><strong>৳ {{ '{:,.0f}'.format(l.net_pay or 0) }}</strong></div>
+<p class="ps-words">{{ words }}</p>
+{% set bank = l.bank_amount if l.bank_amount is not none else (l.net_pay if l.payment_mode != 'CASH' else 0) %}
+{% set cash = l.cash_amount if l.cash_amount is not none else (l.net_pay if l.payment_mode == 'CASH' else 0) %}
+<div class="ps-row"><span>{{ 'Mobile' if l.payment_mode == 'MOBILE' else 'Bank' }} / Cash</span><span>{{ '{:,.0f}'.format(bank or 0) }} / {{ '{:,.0f}'.format(cash or 0) }}</span></div>
+{% if l.payment_mode != 'CASH' and (l.bank_name or acc) %}<div class="ps-row"><span>Paid to</span><span>{{ l.bank_name or '' }} {{ acc }}</span></div>{% endif %}
+<div class="ps-row"><span>Gross salary</span><span>{{ '{:,.0f}'.format(l.gross or 0) }}</span></div>
+
+<div class="ps-sec">Attendance</div>
+<div class="ps-days"><div><b>{{ l.days_in_month }}</b>Days</div><div><b>{{ l.present_days }}</b>Present</div><div><b>{{ l.absent_days }}</b>Absent</div><div><b>{{ l.paid_leave_days }}</b>Leave</div>
+<div><b>{{ l.offdays }}</b>Off days</div><div><b>{{ l.late_days }}</b>Late</div><div><b>{{ l.payable_days }}</b>Paid days</div><div><b>{{ l.ot_hours or 0 }}</b>OT hours</div></div>
+
+{% if (l.gross or 0) > 0 %}<div class="ps-sec">Salary structure</div>
+{% for k, v in [('Basic', l.basic), ('House rent', l.house_rent), ('Medical allowance', l.medical), ('Transport allowance', l.transport), ('Food / lunch allowance', l.food)] if v %}
+<div class="ps-row"><span>{{ k }}</span><span>{{ '{:,.0f}'.format(v) }}</span></div>{% endfor %}
+<div class="ps-row tot"><span>Gross salary</span><span>{{ '{:,.0f}'.format(l.gross) }}</span></div>{% endif %}
+
+<div class="ps-sec">Earnings</div>
+{% for k, v in earn %}<div class="ps-row"><span>{{ k }}</span><span>{{ '{:,.0f}'.format(v or 0) }}</span></div>{% endfor %}
+<div class="ps-row tot"><span>Total earnings</span><span>{{ '{:,.0f}'.format(l.total_earnings or 0) }}</span></div>
+
+<div class="ps-sec">Deductions</div>
+{% for k, v in ded %}<div class="ps-row"><span>{{ k }}</span><span>− {{ '{:,.0f}'.format(v) }}</span></div>{% else %}<div class="ps-row"><span>No deductions</span><span>0</span></div>{% endfor %}
+<div class="ps-row tot"><span>Total deductions</span><span>− {{ '{:,.0f}'.format(l.total_deductions or 0) }}</span></div>
+
+<div class="ps-net" style="border-top:2px solid #1f2733;border-bottom:none;margin-top:6px"><b>Net pay</b><strong>৳ {{ '{:,.0f}'.format(l.net_pay or 0) }}</strong></div>
+</div>
+<p style="text-align:center"><a class="btn sec" href="/m/payslip/{{ run.id }}.pdf">Save as PDF</a></p>
+</div></body></html>

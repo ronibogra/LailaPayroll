@@ -538,9 +538,14 @@ def main():
     ok("Leave" in r.text and "cannot be typed or changed" in r.text, "mobile page must say location is automatic")
     r = mob.get(HTTPS + "/m?tab=pay", verify=False, timeout=30)
     ok(f"{month_name_[m]} {y}" in r.text, "employee must see the finalized payslip on the phone")
-    pid = re.search(r"/m/payslip/(\d+)\.pdf", r.text).group(1)
+    pid = re.search(r'href="/m/payslip/(\d+)"', r.text).group(1)
+    r = mob.get(HTTPS + f"/m/payslip/{pid}", verify=False, timeout=30)
+    ok(f"Payslip — {month_name_[m]} {y}" in r.text and "Net pay" in r.text and "Earnings" in r.text
+       and "Deductions" in r.text and "Taka" in r.text, "own payslip shown on the phone screen (no PDF)")
     r = mob.get(HTTPS + f"/m/payslip/{pid}.pdf", verify=False, timeout=30)
-    ok(r.content[:4] == b"%PDF", "own payslip PDF on the phone")
+    ok(r.content[:4] == b"%PDF", "own payslip PDF on the phone (optional)")
+    ok("Payslip not available" in mob.get(HTTPS + f"/m/payslip/{int(pid) + 999}", verify=False, timeout=30).text,
+       "no other payslips")
     hr = requests.Session()
     post(hr, "/login", {"username": "ltl_hr", "password": "LtlHr@12345"}, must="Dashboard")
     kar_id = re.search(r'/employees/(\d+)/edit">Edit', page(hr, "/employees?q=LTL-0001").text).group(1)

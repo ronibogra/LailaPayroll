@@ -85,22 +85,8 @@ def _slip(c: canvas.Canvas, l, run, top: float) -> None:
         c.setFont("Helvetica-Bold", 8.6)
         y -= h + 4.5 * mm
     c.setFont("Helvetica", 9)
-    items = []
-    try:
-        items = json.loads(l.items_json or "[]")
-    except ValueError:
-        pass
-    late = l.late_deduction or 0
-    earn = [(f"Earned gross ({l.employed_days}/{l.days_in_month} days)", l.earned_gross),
-            (f"Overtime {l.ot_hours} h x {l.ot_rate}", l.ot_amount), ("Attendance bonus", l.attendance_bonus),
-            ("Other additions", l.other_addition)]
-    earn += [(i["name"][:38], Decimal(i["amount"])) for i in items if i["kind"] == "ADD"]
-    ded = [(f"Absent / unpaid leave ({l.absent_days} days)", l.absent_deduction), (f"Late ({l.late_days} days)", late),
-           ("Advance", l.advance), ("Other deductions", l.other_deduction), ("Tax", l.tax)]
-    ded += [(i["name"][:38], Decimal(i["amount"])) for i in items if i["kind"] == "DED"] + [("Revenue stamp", l.stamp)]
-    # keep the slip short: hide empty lines (the first earning line always shows)
-    earn = earn[:1] + [x for x in earn[1:] if x[1]]
-    ded = [x for x in ded if x[1]] or [("-", 0)]
+    earn, ded = slip_items(l)
+    ded = ded or [("-", 0)]
     mid = x0 + 92 * mm
     rows = max(len(earn), len(ded))
     step = 4.6 * mm
@@ -143,6 +129,24 @@ def _slip(c: canvas.Canvas, l, run, top: float) -> None:
     c.drawString(x0, y - 15 * mm, "Employee signature: ____________________")
     c.drawRightString(x1, y - 15 * mm, "Authorised signature: ____________________")
     c.setFillColorRGB(0, 0, 0)
+
+
+def slip_items(l) -> tuple[list, list]:
+    """Earnings and deductions lines of a payslip (empty ones left out) - the PDF and the phone show the same."""
+    items = []
+    try:
+        items = json.loads(l.items_json or "[]")
+    except ValueError:
+        pass
+    earn = [(f"Earned gross ({l.employed_days}/{l.days_in_month} days)", l.earned_gross),
+            (f"Overtime {l.ot_hours} h x {l.ot_rate}", l.ot_amount), ("Attendance bonus", l.attendance_bonus),
+            ("Other additions", l.other_addition)]
+    earn += [(i["name"][:38], Decimal(i["amount"])) for i in items if i["kind"] == "ADD"]
+    ded = [(f"Absent / unpaid leave ({l.absent_days} days)", l.absent_deduction),
+           (f"Late ({l.late_days} days)", l.late_deduction or 0),
+           ("Advance", l.advance), ("Other deductions", l.other_deduction), ("Tax", l.tax)]
+    ded += [(i["name"][:38], Decimal(i["amount"])) for i in items if i["kind"] == "DED"] + [("Revenue stamp", l.stamp)]
+    return earn[:1] + [x for x in earn[1:] if x[1]], [x for x in ded if x[1]]
 
 
 def _rows(l) -> int:
