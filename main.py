@@ -5074,7 +5074,7 @@ async def mobile_punch(request: Request, latitude: float = Form(...), longitude:
             "map": f"https://maps.google.com/?q={log.latitude:.6f},{log.longitude:.6f}"}
 
 
-@app.get("/m/payslip/{run_id}", response_class=HTMLResponse)
+@app.get("/m/payslip/{run_id:int}", response_class=HTMLResponse)
 def mobile_payslip_view(request: Request, run_id: int, db: Session = Depends(get_db)):
     """An employee's own payslip shown on the phone screen (no PDF download needed)."""
     from reports.payslip import slip_items
