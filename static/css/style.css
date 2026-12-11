@@ -172,3 +172,20 @@ details.tbl{margin-top:6px}details.tbl summary{cursor:pointer;color:var(--muted)
 .ps-days{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:6px}.ps-days div{background:#f3f5f8;border-radius:10px;padding:8px 2px;text-align:center;font-size:12px;color:#5b6472}
 .ps-days b{display:block;font-size:18px;color:#1f2733}.ps-words{font-size:13px;color:#5b6472;margin:8px 2px 0}
 .ps-nav{display:flex;justify-content:space-between;align-items:center;margin:4px 0 10px}.ps-nav a{color:#1a4fa0;font-weight:600;text-decoration:none}
+
+/* employee profile dashboard */
+.emp-nav{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px;position:sticky;top:0;z-index:5;background:var(--bg,#f4f6f9);padding:6px 0}
+.emp-nav a{background:#fff;border:1px solid var(--line);border-radius:999px;padding:5px 11px;font-size:13px;color:#1d2430;text-decoration:none;white-space:nowrap}
+.emp-nav a:hover{border-color:#2a78d6;color:#1a4fa0}
+.emp-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:14px}
+.emp-tiles .metric strong{font-size:23px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.emp-tiles .metric small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+.emp-cal{display:grid;grid-template-columns:repeat(auto-fill,minmax(38px,1fr));gap:5px}
+.emp-cal div{border-radius:7px;padding:4px 0;min-width:0;text-align:center;line-height:1.15;background:#f1f3f6;color:#5b6472;cursor:default}
+.emp-cal small{display:block;font-size:10px;opacity:.8}.emp-cal b{display:block;font-size:14px}.emp-cal i{display:block;font-style:normal;font-size:11px;font-weight:700}
+.emp-cal .c-p{background:#e3f5e3;color:#0b6b0b}.emp-cal .c-l{background:#fff2d6;color:#8a5a00}.emp-cal .c-a{background:#fbe3e3;color:#a12a2a}
+.emp-cal .c-v{background:#e2eefb;color:#1a4fa0}.emp-cal .c-o{background:#eceef1;color:#7a828e}.emp-cal .fut{background:#fafbfc;color:#c0c5cc}
+.emp-cal .tod{outline:2px solid #1d2430;outline-offset:1px}
+.emp-charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:14px;margin-bottom:16px}
+@media (max-width:900px){.emp-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.emp-cal{grid-template-columns:repeat(auto-fill,minmax(36px,1fr))!important}}
+@media print{.emp-nav{display:none}}
+.panel[id],#dash{scroll-margin-top:56px}

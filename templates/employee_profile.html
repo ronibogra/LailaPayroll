@@ -23,15 +23,22 @@
 </div><p><button>Make appointment letter (PDF)</button> <a class="btn sec" href="/appointment-letter">Edit letter text</a></p>
 {% if not e.designation or not e.gross %}<p class="hint" style="color:#b3261e">Fill the designation and salary in the profile first - they are printed in the letter.</p>{% endif %}
 </form></div>{% endif %}
-<div class="cards">
-<div class="metric g"><span>Present ({{ today.strftime('%B') }})</span><strong>{{ summary.present }}</strong></div>
-<div class="metric a"><span>Late</span><strong>{{ summary.late }}</strong></div>
-<div class="metric r"><span>Absent</span><strong>{{ summary.absent }}</strong></div>
-<div class="metric"><span>Leave</span><strong>{{ summary.leave }}</strong></div>
-<div class="metric"><span>OT hours</span><strong>{{ '%.1f'|format(summary.ot / 60) }}</strong></div>
+<nav class="emp-nav">{% for a, t in [('dash','📊 Dashboard'),('personal','👤 Personal'),('job','💼 Job & salary'),('attendance','🕘 Attendance'),('leave','🌴 Leave'),('payslips','💵 Payslips'),('assets','💻 Assets'),('hours','⏱ Working hours'),('changes','📈 Increments'),('letters','✉ Letters'),('documents','📁 Documents'),('history','🕓 History')] %}{% if a != 'payslips' or show_salary %}<a href="#{{ a }}">{{ t }}</a>{% endif %}{% endfor %}</nav>
+<div id="dash">
+<div class="emp-tiles">{% for name, value, sub, tone in dash.tiles %}<div class="metric {{ tone }}"><span>{{ name }}</span><strong>{{ value }}</strong><small>{{ sub }}</small></div>{% endfor %}</div>
+<div class="card-chart wide" style="margin-bottom:14px"><div class="cc-head"><b>{{ dash.cal_title }} - day by day</b>
+<span class="hint" style="margin:0">{% if dash.today_cell %}Today: {% if dash.today_cell['in'] %}in {{ dash.today_cell['in'].strftime('%H:%M') }}{% if dash.today_cell['out'] %} · out {{ dash.today_cell['out'].strftime('%H:%M') }}{% endif %}{% else %}no punch yet{% endif %}{% endif %}</span></div>
+<div class="emp-cal" style="grid-template-columns:repeat({{ dash.cal|length }},minmax(0,1fr))">{% for x in dash.cal %}<div class="c-{{ {'P':'p','L':'l','A':'a','LV':'v','W':'o','H':'o','½':'l'}.get(x.code, 'n') }}{{ ' tod' if x.today }}{{ ' fut' if x.future }}" title="{{ x.d.strftime('%a %d %b') }}: {{ x.label or '-' }}{% if x['in'] %} · in {{ x['in'].strftime('%H:%M') }}{% endif %}{% if x['out'] %} · out {{ x['out'].strftime('%H:%M') }}{% endif %}{% if x.hours %} · {{ x.hours }} h{% endif %}"><small>{{ x.d.strftime('%a')[:2] }}</small><b>{{ x.d.day }}</b><i>{{ x.code or '·' }}</i></div>{% endfor %}</div>
+<div class="legend" style="margin-top:8px"><span><i style="background:#0ca30c"></i>P present</span><span><i style="background:#fab219"></i>L late / ½ in only</span><span><i style="background:#d03b3b"></i>A absent</span><span><i style="background:#2a78d6"></i>LV leave</span><span><i style="background:#c3c8d0"></i>W weekly off · H holiday</span></div></div>
+<div class="charts emp-charts">
+<div class="card-chart"><div class="cc-head"><b>Attendance - last 12 months</b>{{ dash.status_legend|safe }}</div>{% if dash.mix_chart %}{{ dash.mix_chart|safe }}{% else %}<p class="hint">No processed attendance yet.</p>{% endif %}</div>
+<div class="card-chart"><div class="cc-head"><b>Office hours achieved</b><span class="hint" style="margin:0">worked ÷ required, per month</span></div>{% if dash.hours_chart %}{{ dash.hours_chart|safe }}{% else %}<p class="hint">No processed attendance yet.</p>{% endif %}</div>
+{% if show_salary %}<div class="card-chart"><div class="cc-head"><b>Net pay - last 12 payrolls</b><span class="hint" style="margin:0">Tk</span></div>{% if dash.pay_chart %}{{ dash.pay_chart|safe }}{% else %}<p class="hint">No payroll yet.</p>{% endif %}</div>
+<div class="card-chart"><div class="cc-head"><b>Gross salary journey</b><span class="hint" style="margin:0">joining → each increment / promotion</span></div>{% if dash.salary_chart %}{{ dash.salary_chart|safe }}{% else %}<p class="hint">No increment or promotion recorded yet.</p>{% endif %}</div>{% endif %}
+</div></div>
 </div>
 <div class="grid2">
-<div class="panel"><h3>Personal</h3><div class="kv">
+<div class="panel" id="personal"><h3>Personal</h3><div class="kv">
 <div>Father</div><div>{{ e.father_name or '-' }}</div><div>Mother</div><div>{{ e.mother_name or '-' }}</div>
 <div>Spouse</div><div>{{ e.spouse_name or '-' }}</div>
 <div>Date of birth</div><div>{{ e.date_of_birth.strftime('%d %b %Y') if e.date_of_birth else '-' }}</div>
@@ -43,7 +50,7 @@
 <div>Present address</div><div>{{ e.present_address or '-' }}</div><div>Permanent address</div><div>{{ e.permanent_address or '-' }}</div>
 {% if e.notes %}<div>Notes</div><div>{{ e.notes }}</div>{% endif %}
 </div></div>
-<div class="panel"><h3>Job &amp; salary</h3><div class="kv">
+<div class="panel" id="job"><h3>Job &amp; salary</h3><div class="kv">
 <div>Company</div><div>{{ e.company.code ~ ' - ' ~ e.company.name if e.company }}</div>
 <div>Department</div><div>{{ e.department.name if e.department else '-' }}</div><div>Designation</div><div>{{ e.designation or '-' }}</div>
 <div>Section / line</div><div>{{ e.section or '-' }}</div><div>Grade</div><div>{{ e.grade or '-' }}</div>
@@ -58,7 +65,7 @@
 </div></div>
 </div>
 <div class="grid2">
-<div class="panel"><h3>First &amp; last punch - last 30 days</h3><div class="table-wrap" style="max-height:420px"><table><tr><th>Date</th><th>First</th><th>Last</th><th class="num">Punches</th><th class="num">Hours</th></tr>
+<div class="panel" id="attendance"><h3>First &amp; last punch - last 30 days</h3><div class="table-wrap" style="max-height:420px"><table><tr><th>Date</th><th>First</th><th>Last</th><th class="num">Punches</th><th class="num">Hours</th></tr>
 {% for r in first_last %}<tr><td>{{ r.date.strftime('%a %d/%m') }}</td><td>{{ r.first.strftime('%H:%M') }}</td><td>{{ r.last.strftime('%H:%M') if r.count > 1 else '—' }}</td><td class="num">{{ r.count }}</td><td class="num">{{ '%.2f'|format(r.hours) if r.hours else '' }}</td></tr>
 {% else %}<tr><td colspan="5" class="hint">No punches in the last 30 days.</td></tr>{% endfor %}</table></div>
 <p><a href="/punches?q={{ e.card_no }}&start={{ (today.replace(day=1)) }}&end={{ today }}">All punch records this month</a></p></div>
@@ -69,12 +76,12 @@
 {% else %}<tr><td colspan="6" class="hint">Not processed yet this month.</td></tr>{% endfor %}</table></div></div>
 </div>
 <div class="grid2">
-<div class="panel"><h3>Leave {{ today.year }}</h3>
+<div class="panel" id="leave"><h3>Leave {{ today.year }}</h3>
 <div class="bal">{% for b in bal %}<div><small>{{ b.type.name }}</small><b>{{ '∞' if b.left is none else b.left }}</b><small>{% if b.entitled %}of {{ b.entitled }} · {% endif %}used {{ b.used }}{% if b.pending %} · waiting {{ b.pending }}{% endif %}</small></div>{% endfor %}</div>
 <div class="table-wrap"><table><tr><th>Type</th><th>From</th><th>To</th><th>Status</th><th>Note</th><th></th></tr>
 {% for lv in leaves %}<tr><td>{{ lv.leave_type }}{{ '' if lv.paid else ' (unpaid)' }}</td><td>{{ lv.start_date.strftime('%d/%m/%Y') }}</td><td>{{ lv.end_date.strftime('%d/%m/%Y') }}</td><td><span class="tag {{ lv.status }}">{{ leave_labels.get(lv.status, lv.status) }}</span></td><td>{{ lv.note or lv.reject_reason or '' }}</td><td>{% if lv.document %}<a href="/leaves/{{ lv.id }}/document" target="_blank">📎</a>{% endif %}</td></tr>
 {% else %}<tr><td colspan="6" class="hint">No leave recorded.</td></tr>{% endfor %}</table></div></div>
-{% if show_salary %}<div class="panel"><h3>Payslips</h3><div class="table-wrap"><table><tr><th>Month</th><th>Status</th><th class="num">Present</th><th class="num">OT h</th><th class="num">Net pay</th><th></th></tr>
+{% if show_salary %}<div class="panel" id="payslips"><h3>Payslips</h3><div class="table-wrap"><table><tr><th>Month</th><th>Status</th><th class="num">Present</th><th class="num">OT h</th><th class="num">Net pay</th><th></th></tr>
 {% for l, run in pays %}<tr><td>{{ month_name[run.month] }} {{ run.year }}</td><td><span class="tag {{ run.status }}">{{ run.status }}</span></td><td class="num">{{ l.present_days }}</td><td class="num">{{ l.ot_hours }}</td>
 <td class="num"><b>{{ '{:,.0f}'.format(l.net_pay) }}</b></td><td><a href="/payroll/run/{{ run.id }}/payslips.pdf?employee_code={{ e.employee_code }}" target="_blank">payslip</a></td></tr>
 {% else %}<tr><td colspan="6" class="hint">No payroll yet.</td></tr>{% endfor %}</table></div></div>{% endif %}
@@ -226,4 +233,10 @@
 <div><label>Title (e.g. SSC certificate)</label><input name="title"></div>
 <div><label>Files (PDF, JPG, PNG, Word - up to 20 MB each)</label><input type="file" name="files" multiple required></div>
 </div><p><button>Upload</button></p></form>{% endif %}</div>
+<div id="tip" class="tip"></div>
+<script>(function(){const tip=document.getElementById('tip');
+document.querySelectorAll('svg.chart .mark').forEach(m=>{
+  m.addEventListener('mousemove',e=>{tip.textContent=m.dataset.tip;tip.style.display='block';
+    tip.style.left=(e.clientX+14)+'px';tip.style.top=(e.clientY-12)+'px';m.classList.add('hot');});
+  m.addEventListener('mouseleave',()=>{tip.style.display='none';m.classList.remove('hot');});});})();</script>
 {% endblock %}

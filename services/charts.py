@@ -35,6 +35,13 @@ def _num(v: float) -> str:
     return f"{v:,.0f}" if abs(v) >= 100 or float(v).is_integer() else f"{v:,.1f}"
 
 
+def _ax(t: float, top: float, unit: str = "") -> str:
+    """Axis label; large money values shortened (50,000 -> 50k) so they fit the left margin."""
+    if t == 0:
+        return f"0{unit}"
+    return f"{t / 1e3:g}k" if top >= 10000 else f"{_num(t)}{unit}"
+
+
 def _bar_path(x, y, w, h, r=4, horizontal=False) -> str:
     """Bar with rounded data-end only (square at the baseline)."""
     r = max(0, min(r, (h if horizontal else w) / 2, (w if horizontal else h)))
@@ -56,7 +63,7 @@ def columns(labels: list[str], values: list[float], color: str = CAT[0], unit: s
     for t in ticks(top):
         y = T + ph - ph * t / top
         out.append(f'<line x1="{L}" x2="{W - 8}" y1="{y:.1f}" y2="{y:.1f}" stroke="{GRID}"/>'
-                   f'<text x="{L - 6}" y="{y + 4:.1f}" text-anchor="end" class="ax">{_num(t)}</text>')
+                   f'<text x="{L - 6}" y="{y + 4:.1f}" text-anchor="end" class="ax">{_ax(t, top)}</text>')
     step = max(1, ceil(n / 12))
     for i, (lab, v) in enumerate(zip(labels, values)):
         x = L + i * slot + (slot - bw) / 2
@@ -80,7 +87,7 @@ def line(labels: list[str], values: list[float | None], color: str = CAT[0], uni
     for t in ticks(top):
         y = T + ph - ph * t / top
         out.append(f'<line x1="{L}" x2="{W - 16}" y1="{y:.1f}" y2="{y:.1f}" stroke="{GRID}"/>'
-                   f'<text x="{L - 6}" y="{y + 4:.1f}" text-anchor="end" class="ax">{_num(t)}{unit}</text>')
+                   f'<text x="{L - 6}" y="{y + 4:.1f}" text-anchor="end" class="ax">{_ax(t, top, unit)}</text>')
     pts = [(L + pw * i / n, T + ph - ph * v / top, lab, v) for i, (lab, v) in enumerate(zip(labels, values)) if v is not None]
     if pts:
         area = f"M{pts[0][0]:.1f},{T + ph} " + " ".join(f"L{x:.1f},{y:.1f}" for x, y, *_ in pts) + f" L{pts[-1][0]:.1f},{T + ph}z"
@@ -95,7 +102,8 @@ def line(labels: list[str], values: list[float | None], color: str = CAT[0], uni
     step = max(1, ceil(len(labels) / 8))
     for i, lab in enumerate(labels):
         if i % step == 0 or i == len(labels) - 1:
-            out.append(f'<text x="{L + pw * i / n:.1f}" y="{H - 8}" text-anchor="middle" class="ax">{escape(lab)}</text>')
+            anchor = "end" if i == len(labels) - 1 and i else "middle"
+            out.append(f'<text x="{L + pw * i / n:.1f}" y="{H - 8}" text-anchor="{anchor}" class="ax">{escape(lab)}</text>')
     out.append("</svg>")
     return "".join(out)
 

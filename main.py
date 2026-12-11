@@ -1243,6 +1243,59 @@ def _work_hours(db, emp) -> list[dict]:
     return out
 
 
+def _emp_dashboard(db, emp, user, hours, pays, bal, summary, assets, changes) -> dict:
+    """Top-of-profile dashboard: headline tiles, this month as a calendar strip and 12-month charts."""
+    from services import charts
+    show_salary = "salary.view" in user["perms"]
+    att = _mobile_month(db, emp, "")
+    days = att["att_days"]
+    today_cell = next((x for x in days if x["today"]), None)
+    counted = summary["present"] + summary["absent"]
+    rate = round(summary["present"] * 100 / counted) if counted else None
+    on_time = round((summary["present"] - summary["late"]) * 100 / summary["present"]) if summary["present"] else None
+    leave_left = sum(b["left"] for b in bal if b["left"] is not None)
+    leave_ent = sum(b["entitled"] for b in bal if b["left"] is not None and b["entitled"])
+    tiles = [("Service", letter_svc.service_length(emp.joined_on, emp.left_on or now_local().date()) if emp.joined_on else "-",
+              f"since {emp.joined_on:%d %b %Y}" if emp.joined_on else "joining date not set", ""),
+             ("Attendance this month", f"{rate}%" if rate is not None else "-",
+              f"{summary['present']} present · {summary['absent']} absent", "g" if (rate or 0) >= 90 else "a" if rate else ""),
+             ("On time", f"{on_time}%" if on_time is not None else "-", f"late {summary['late']} day(s)",
+              "g" if (on_time or 0) >= 90 else "a" if on_time is not None else ""),
+             ("Leave left", str(leave_left), f"of {leave_ent} days in {now_local().year}" if leave_ent else "this year", ""),
+             ("OT this month", f"{summary['ot'] / 60:.1f} h", "overtime hours", "")]
+    if show_salary:
+        if pays:
+            l, run = pays[0]
+            tiles.append(("Last net pay", f"Tk {l.net_pay:,.0f}", f"{month_name[run.month]} {run.year}", ""))
+        tiles.append(("Gross salary", f"Tk {emp.gross:,.0f}", emp.payment_mode.title() + (" · " + emp.bank_name if emp.bank_name else ""), ""))
+    issued = [a for a in assets if a.status == "ISSUED"]
+    tiles.append(("Assets with them", str(len(issued)), "items issued" if issued else "nothing issued", ""))
+    months = [(yr["year"], x) for yr in hours for x in yr["months"]][:12][::-1]
+    labels = [f"{month_name[x['m']][:3]} {str(y)[2:]}" for y, x in months]
+    mix = charts.stacked_columns(labels, [
+        ("Present", charts.STATUS["Present"], [x["present"] - x["late"] for _, x in months]),
+        ("Late", charts.STATUS["Late"], [x["late"] for _, x in months]),
+        ("Absent", charts.STATUS["Absent"], [x["absent"] for _, x in months]),
+        ("Leave", charts.STATUS["Leave"], [x["leave_days"] for _, x in months])], " days", height=210) if months else ""
+    pcts = [x["pct"] for _, x in months]
+    top = max(100, -(-max([p for p in pcts if p is not None] + [0]) // 20) * 20)
+    hours_chart = charts.line(labels, pcts, charts.CAT[0], "%", top=top, height=210) \
+        if any(p is not None for p in pcts) else ""
+    pay_chart = salary_chart = ""
+    if show_salary and pays:
+        pp = pays[::-1]
+        pay_chart = charts.columns([f"{month_name[r.month][:3]} {str(r.year)[2:]}" for _, r in pp],
+                                   [float(l.net_pay) for l, _ in pp], charts.CAT[0], " Tk", height=210)
+    done = sorted([c for c in changes if c.status == "APPLIED" and c.new_gross], key=lambda c: c.effective_date)
+    if show_salary and done:
+        pts = [(emp.joined_on or done[0].effective_date, float(done[0].old_gross or 0))] if done[0].old_gross else []
+        pts += [(c.effective_date, float(c.new_gross)) for c in done]
+        salary_chart = charts.line([f"{d:%b %y}" for d, _ in pts], [v for _, v in pts], charts.CAT[2], "", height=210)
+    return {"tiles": tiles, "cal": days, "cal_title": att["att_title"], "today_cell": today_cell,
+            "mix_chart": mix, "hours_chart": hours_chart, "pay_chart": pay_chart, "salary_chart": salary_chart,
+            "status_legend": charts.legend([(k, v) for k, v in charts.STATUS.items()])}
+
+
 def _history(db, emp, user) -> list[tuple]:
     """Everything that happened to this employee, newest first (kept after they leave)."""
     from services.assets import STATUS as AST
@@ -1324,17 +1377,21 @@ def employee_profile(request: Request, emp_id: int, user=Depends(page_user), db:
         pays = db.execute(select(PayrollLine, PayrollRun).join(PayrollRun, PayrollRun.id == PayrollLine.run_id)
                           .where(PayrollLine.employee_id == emp.id)
                           .order_by(PayrollRun.year.desc(), PayrollRun.month.desc()).limit(12)).all()
+    assets = db.scalars(select(EmployeeAsset).where(EmployeeAsset.employee_id == emp.id)
+                        .order_by(EmployeeAsset.status != "ISSUED", EmployeeAsset.issued_on.desc())).all()
+    changes = db.scalars(select(EmployeeChange).where(EmployeeChange.employee_id == emp.id)
+                         .order_by(EmployeeChange.effective_date.desc(), EmployeeChange.id.desc())).all()
+    hours, bal = _work_hours(db, emp), leave_svc.balances(db, emp)
+    dash = _emp_dashboard(db, emp, user, hours, pays, bal, summary, assets, changes)
     return render(request, "employee_profile.html", user, e=emp, summary=summary, month_rows=month_rows, today=today,
+                  dash=dash,
                   first_last=fl, leaves=leaves, pays=pays, show_salary=show_salary, documents=documents,
-                  doc_types=docs.DOC_TYPES, bal=leave_svc.balances(db, emp), leave_labels=leave_svc.STATUS_LABEL,
-                  assets=db.scalars(select(EmployeeAsset).where(EmployeeAsset.employee_id == emp.id)
-                                    .order_by(EmployeeAsset.status != "ISSUED", EmployeeAsset.issued_on.desc())).all(),
+                  doc_types=docs.DOC_TYPES, bal=bal, leave_labels=leave_svc.STATUS_LABEL,
+                  assets=assets,
                   asset_cats=asset_svc.CATEGORIES, asset_status=asset_svc.STATUS, asset_conds=asset_svc.CONDITIONS,
                   sep=(sep := _open_sep(db, emp.id)), sep_check=letter_svc.checklist(sep), sep_types=letter_svc.SEP_TYPES,
                   check_items=letter_svc.CHECKLIST, letter_kinds=letter_svc.KINDS, history=_history(db, emp, user),
-                  changes=db.scalars(select(EmployeeChange).where(EmployeeChange.employee_id == emp.id)
-                                     .order_by(EmployeeChange.effective_date.desc(), EmployeeChange.id.desc())).all(),
-                  change_kinds=change_svc.KINDS, hours=_work_hours(db, emp),
+                  changes=changes, change_kinds=change_svc.KINDS, hours=hours,
                   service=letter_svc.service_length(emp.joined_on, emp.left_on or now_local().date()),
                   components=comp_svc.for_employee(emp, *comp_svc.load_all(db)) if show_salary else [],
                   calcs=comp_svc.CALCS)
