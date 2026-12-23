@@ -111,12 +111,20 @@ public class SyncJob extends JobService {
         HttpURLConnection c = open(ctx, server + "/m/api/sync", token);
         int code = c.getResponseCode();
         if (code == 401) {                       // logged out / left the company: stop until the next login
-            p.edit().remove("token").apply();
+            p.edit().remove("token").remove("widget").apply();
+            NoticeWidget.refresh(ctx);
             return;
         }
         if (code != 200) return;
         JSONObject j = new JSONObject(read(c.getInputStream()));
         notices(ctx, p, j.optJSONArray("notices"));
+        JSONObject w = new JSONObject();                          // for the home-screen widget
+        w.put("unread", j.optInt("unread"));
+        w.put("notices", j.optJSONArray("notices") != null ? j.optJSONArray("notices") : new JSONArray());
+        String st = j.optString("server_time");
+        w.put("updated", st.length() >= 16 ? st.substring(11, 16) : "");
+        p.edit().putString("widget", w.toString()).apply();
+        NoticeWidget.refresh(ctx);
         JSONObject t = j.optJSONObject("tracking");
         boolean on = t != null && t.optBoolean("enabled");
         boolean was = p.getBoolean("tracking", false);

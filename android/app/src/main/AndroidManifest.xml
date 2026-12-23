@@ -32,6 +32,18 @@
             </intent-filter>
         </activity>
 
+        <receiver
+            android:name=".NoticeWidget"
+            android:exported="false"
+            android:label="LAILA notice board">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_notices_info" />
+        </receiver>
+
         <service
             android:name=".SyncJob"
             android:exported="false"

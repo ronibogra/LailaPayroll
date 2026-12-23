@@ -13,4 +13,6 @@
 <p class="hint" style="margin:14px 0 0">From: {{ n.company.name if n.company else brand.name }}{{ ' · ' ~ n.department.name if n.department }}</p>
 </div>
 <div class="product-foot"><img src="/static/img/sphere-payroll-small.png" alt="LAILA GROUP Payroll"><p class="hint">{{ settings.developer_credit }}<br>Version {{ app_version }}</p></div>
-</div></body></html>
+</div>
+<script>try { if (window.LailaApp && LailaApp.refreshNotices) LailaApp.refreshNotices(); } catch (e) {}</script>
+</body></html>

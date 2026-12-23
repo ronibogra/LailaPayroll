@@ -123,6 +123,11 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void refreshNotices() {             // a notice was read in the app: update the home-screen widget
+            SyncJob.runNow(MainActivity.this);
+        }
+
+        @JavascriptInterface
         public void trackingChanged(boolean on) {
             prefs.edit().putBoolean("tracking", on).apply();
             if (on) runOnUiThread(MainActivity.this::askBackgroundLocation);
@@ -394,8 +399,9 @@ public class MainActivity extends Activity {
                 Uri u = req.getUrl();
                 String base = Uri.parse(server()).getHost();
                 if ("/m/logout".equals(u.getPath())) {        // logged out: no more background notices / location
-                    prefs.edit().remove("token").remove("tracking").remove("last_notice").apply();
+                    prefs.edit().remove("token").remove("tracking").remove("last_notice").remove("widget").apply();
                     SyncJob.stop(MainActivity.this);
+                    NoticeWidget.refresh(MainActivity.this);
                 }
                 if (base != null && base.equalsIgnoreCase(u.getHost())) return false;
                 try {

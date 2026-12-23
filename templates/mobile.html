@@ -147,7 +147,8 @@ if ($("punch")) $("punch").onclick = async () => {
 };
 // LAILA Punch app: give it the key for background notices / tracking; a page open in the browser shares location itself
 const TRACK = {{ track|tojson }}, DEVICE_TOKEN = {{ device_token|tojson }};
-if (window.LailaApp) { try { if (DEVICE_TOKEN) LailaApp.setToken(DEVICE_TOKEN); LailaApp.trackingChanged(!!TRACK.enabled); } catch (e) {} }
+if (window.LailaApp) { try { if (DEVICE_TOKEN) LailaApp.setToken(DEVICE_TOKEN); LailaApp.trackingChanged(!!TRACK.enabled);
+  if (LailaApp.refreshNotices) LailaApp.refreshNotices(); } catch (e) {} }
 function sendLocation() {
   if (!TRACK.active_now || !navigator.geolocation) return;
   navigator.geolocation.getCurrentPosition(async pos => {
