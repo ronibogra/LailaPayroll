@@ -19,6 +19,8 @@
   <div class="panel" style="text-align:center"><b>{{ emp.full_name }}</b><div class="hint" style="margin:0">{{ emp.employee_code }} · {{ emp.company.name if emp.company }}{{ ' · ' ~ emp.department.name if emp.department }}</div></div>
   {% set unread = board|rejectattr(1)|list|length %}
   {% if track.enabled %}<div class="m-track{{ ' live' if track.active_now }}" id="trackBanner">📍 <b>Location sharing is ON</b> (set by HR) · {{ track.start }}–{{ track.end }}, about every {{ track.interval }} min{% if not track.active_now %} · paused now{% endif %}</div>{% endif %}
+  <div class="m-track" id="notifWarn" style="display:none;background:#fff4e5;border-color:#f3c98b;color:#7a4a00">🔕 <b>Notifications are off</b> for LAILA Punch - new notices will not pop up. <a href="#" onclick="LailaApp.openNotificationSettings();return false" style="color:#7a4a00;font-weight:700">Turn on ›</a></div>
+  <div class="m-track" id="batteryWarn" style="display:none;background:#fff4e5;border-color:#f3c98b;color:#7a4a00">🔋 The phone may put LAILA Punch to sleep, so notices come late. <a href="#" onclick="LailaApp.openBatterySettings();return false" style="color:#7a4a00;font-weight:700">Allow in background ›</a></div>
   <div class="m-tabs m-tabs5"><a href="/m" class="{{ 'on' if tab not in ('leave', 'pay', 'att', 'notices') }}">Punch</a><a href="/m?tab=att" class="{{ 'on' if tab == 'att' }}">Attend.</a><a href="/m?tab=leave" class="{{ 'on' if tab == 'leave' }}">Leave</a><a href="/m?tab=pay" class="{{ 'on' if tab == 'pay' }}">Payslip</a><a href="/m?tab=notices" class="{{ 'on' if tab == 'notices' }}">Notices{% if unread %}<i class="m-badge">{{ unread }}</i>{% endif %}</a></div>
   {% if tab == 'att' %}
   {% set s = att_sum %}
@@ -148,7 +150,9 @@ if ($("punch")) $("punch").onclick = async () => {
 // LAILA Punch app: give it the key for background notices / tracking; a page open in the browser shares location itself
 const TRACK = {{ track|tojson }}, DEVICE_TOKEN = {{ device_token|tojson }};
 if (window.LailaApp) { try { if (DEVICE_TOKEN) LailaApp.setToken(DEVICE_TOKEN); LailaApp.trackingChanged(!!TRACK.enabled);
-  if (LailaApp.refreshNotices) LailaApp.refreshNotices(); } catch (e) {} }
+  if (LailaApp.refreshNotices) LailaApp.refreshNotices();
+  if (LailaApp.notificationsAllowed && !LailaApp.notificationsAllowed()) $("notifWarn").style.display = "block";
+  else if (LailaApp.batteryFree && !LailaApp.batteryFree()) $("batteryWarn").style.display = "block"; } catch (e) {} }
 function sendLocation() {
   if (!TRACK.active_now || !navigator.geolocation) return;
   navigator.geolocation.getCurrentPosition(async pos => {

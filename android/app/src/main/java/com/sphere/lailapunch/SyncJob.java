@@ -94,6 +94,7 @@ public class SyncJob extends JobService {
                 sync(this);
             } catch (Exception ignored) {
             }
+            NoticeService.start(this);           // bring the notice connection back if Android stopped it
             jobFinished(params, false);
         }).start();
         return true;
@@ -104,7 +105,15 @@ public class SyncJob extends JobService {
         return true;
     }
 
+    private static final Object LOCK = new Object();
+
     static void sync(Context ctx) throws Exception {
+        synchronized (LOCK) {                    // the job and the notice connection never run it twice at once
+            syncNow(ctx);
+        }
+    }
+
+    private static void syncNow(Context ctx) throws Exception {
         SharedPreferences p = ctx.getSharedPreferences(PREFS, MODE_PRIVATE);
         String server = p.getString("server", ""), token = p.getString("token", "");
         if (server.isEmpty() || token.isEmpty()) return;
@@ -135,7 +144,12 @@ public class SyncJob extends JobService {
                             + " on work days. Please allow location \"all the time\" for LAILA Punch."
                             : "HR switched off location sharing for you.", "/m");
         }
-        if (on && t.optBoolean("active_now")) sendLocation(ctx, server, token);
+        long now = System.currentTimeMillis();
+        long every = Math.max(15, t != null ? t.optInt("interval", 15) : 15) * 60 * 1000L;
+        if (on && t.optBoolean("active_now") && now - p.getLong("last_loc", 0) >= every - 60 * 1000L) {
+            sendLocation(ctx, server, token);
+            p.edit().putLong("last_loc", now).apply();
+        }
     }
 
     private static void notices(Context ctx, SharedPreferences p, JSONArray list) {
@@ -148,8 +162,8 @@ public class SyncJob extends JobService {
             if (n == null) continue;
             int id = n.optInt("id");
             max = Math.max(max, id);
-            if (last < 0 || id <= last || n.optBoolean("read")) continue;    // first run: only remember, no flood
-            if (shown++ >= 5) continue;
+            if (id <= last || n.optBoolean("read")) continue;
+            if (shown++ >= (last < 0 ? 3 : 5)) continue;         // first run: at most 3 unread ones, no flood
             String pri = n.optString("priority");
             String title = ("URGENT".equals(pri) ? "🔴 Urgent: " : "IMPORTANT".equals(pri) ? "Important: " : "📢 ")
                     + n.optString("title");

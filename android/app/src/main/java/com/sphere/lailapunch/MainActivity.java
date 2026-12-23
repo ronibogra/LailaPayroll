@@ -54,6 +54,10 @@ import android.os.Build;
 import android.provider.MediaStore;
 import android.webkit.CookieManager;
 import android.widget.Toast;
+import android.provider.Settings;
+import android.os.PowerManager;
+import android.app.NotificationManager;
+import android.app.NotificationChannel;
 import android.webkit.JavascriptInterface;
 
 /**
@@ -89,7 +93,10 @@ public class MainActivity extends Activity {
             showSetup(null);
         } else {
             showWeb();
-            if (!prefs.getString("token", "").isEmpty()) SyncJob.schedule(this);
+            if (!prefs.getString("token", "").isEmpty()) {
+                SyncJob.schedule(this);
+                NoticeService.start(this);
+            }
         }
     }
 
@@ -120,6 +127,54 @@ public class MainActivity extends Activity {
             prefs.edit().putString("token", token).apply();
             SyncJob.schedule(MainActivity.this);
             SyncJob.runNow(MainActivity.this);
+            runOnUiThread(() -> {
+                NoticeService.start(MainActivity.this);
+                askBatteryFree();
+            });
+        }
+
+        @JavascriptInterface
+        public boolean notificationsAllowed() {
+            NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            boolean ok = nm == null || nm.areNotificationsEnabled();
+            if (ok && Build.VERSION.SDK_INT >= 26 && nm != null) {
+                NotificationChannel ch = nm.getNotificationChannel(SyncJob.CH_NOTICE);
+                ok = ch == null || ch.getImportance() != NotificationManager.IMPORTANCE_NONE;
+            }
+            return ok;
+        }
+
+        @JavascriptInterface
+        public void openNotificationSettings() {
+            runOnUiThread(() -> {
+                if (Build.VERSION.SDK_INT >= 33 && !has(Manifest.permission.POST_NOTIFICATIONS)
+                        && shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) {
+                    requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_PERMS);
+                    return;
+                }
+                Intent i = Build.VERSION.SDK_INT >= 26
+                        ? new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName())
+                        : new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()));
+                try {
+                    startActivity(i);
+                } catch (Exception e) {
+                    startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public boolean batteryFree() {
+            PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+            return Build.VERSION.SDK_INT < 23 || pm == null || pm.isIgnoringBatteryOptimizations(getPackageName());
+        }
+
+        @JavascriptInterface
+        public void openBatterySettings() {
+            runOnUiThread(() -> {
+                prefs.edit().putBoolean("asked_battery", false).apply();
+                askBatteryFree();
+            });
         }
 
         @JavascriptInterface
@@ -132,6 +187,32 @@ public class MainActivity extends Activity {
             prefs.edit().putBoolean("tracking", on).apply();
             if (on) runOnUiThread(MainActivity.this::askBackgroundLocation);
         }
+    }
+
+    /** Phones put apps to sleep to save battery - then notices would only come when the app is opened. */
+    private void askBatteryFree() {
+        if (Build.VERSION.SDK_INT < 23 || prefs.getBoolean("asked_battery", false)) return;
+        PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+        if (pm == null || pm.isIgnoringBatteryOptimizations(getPackageName())) return;
+        prefs.edit().putBoolean("asked_battery", true).apply();
+        new AlertDialog.Builder(this)
+                .setTitle("Get notices at once")
+                .setMessage("So that notices from the management pop up even when LAILA Punch is closed, "
+                        + "allow it to run in the background (choose \"Allow\" on the next screen). "
+                        + "It uses very little battery.")
+                .setPositiveButton("Continue", (d, w) -> {
+                    try {
+                        startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                                Uri.parse("package:" + getPackageName())));
+                    } catch (Exception e) {
+                        try {
+                            startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+                        } catch (Exception ignored) {
+                        }
+                    }
+                })
+                .setNegativeButton("Not now", null)
+                .show();
     }
 
     /** HR switched on location sharing: Android needs "Allow all the time" to send it while the app is closed. */
@@ -401,6 +482,7 @@ public class MainActivity extends Activity {
                 if ("/m/logout".equals(u.getPath())) {        // logged out: no more background notices / location
                     prefs.edit().remove("token").remove("tracking").remove("last_notice").remove("widget").apply();
                     SyncJob.stop(MainActivity.this);
+                    NoticeService.stop(MainActivity.this);
                     NoticeWidget.refresh(MainActivity.this);
                 }
                 if (base != null && base.equalsIgnoreCase(u.getHost())) return false;
@@ -661,6 +743,7 @@ public class MainActivity extends Activity {
             case 2:
                 prefs.edit().remove("ca").remove("token").remove("tracking").remove("last_notice").apply();
                 SyncJob.stop(this);
+                NoticeService.stop(this);
                 showSetup(null);
                 return true;
             case 3:
