@@ -17,7 +17,9 @@
   {% if msg %}<div class="alert ok">{{ msg }}</div>{% endif %}
   {% for n in notices %}<div class="alert ok">🎉 <b>Congratulations!</b> {% if n.kind == 'PROMOTION' and n.new_designation %}You are promoted to <b>{{ n.new_designation }}</b>{% if n.new_grade %} (grade {{ n.new_grade }}){% endif %}{% if n.new_gross != n.old_gross %} with a salary increment{% endif %}{% else %}Your salary increment is approved{% endif %}{% if n.new_gross != n.old_gross %}: new gross <b>Tk {{ '{:,.0f}'.format(n.new_gross) }}</b> (+Tk {{ '{:,.0f}'.format(n.new_gross - n.old_gross) }}){% endif %}, from <b>{{ n.effective_date.strftime('%d %B %Y') }}</b>.{% if n.remarks %} <i>{{ n.remarks }}</i>{% endif %}</div>{% endfor %}
   <div class="panel" style="text-align:center"><b>{{ emp.full_name }}</b><div class="hint" style="margin:0">{{ emp.employee_code }} · {{ emp.company.name if emp.company }}{{ ' · ' ~ emp.department.name if emp.department }}</div></div>
-  <div class="m-tabs"><a href="/m" class="{{ 'on' if tab not in ('leave', 'pay', 'att') }}">Punch</a><a href="/m?tab=att" class="{{ 'on' if tab == 'att' }}">Attendance</a><a href="/m?tab=leave" class="{{ 'on' if tab == 'leave' }}">Leave</a><a href="/m?tab=pay" class="{{ 'on' if tab == 'pay' }}">Payslip</a></div>
+  {% set unread = board|rejectattr(1)|list|length %}
+  {% if track.enabled %}<div class="m-track{{ ' live' if track.active_now }}" id="trackBanner">📍 <b>Location sharing is ON</b> (set by HR) · {{ track.start }}–{{ track.end }}, about every {{ track.interval }} min{% if not track.active_now %} · paused now{% endif %}</div>{% endif %}
+  <div class="m-tabs m-tabs5"><a href="/m" class="{{ 'on' if tab not in ('leave', 'pay', 'att', 'notices') }}">Punch</a><a href="/m?tab=att" class="{{ 'on' if tab == 'att' }}">Attend.</a><a href="/m?tab=leave" class="{{ 'on' if tab == 'leave' }}">Leave</a><a href="/m?tab=pay" class="{{ 'on' if tab == 'pay' }}">Payslip</a><a href="/m?tab=notices" class="{{ 'on' if tab == 'notices' }}">Notices{% if unread %}<i class="m-badge">{{ unread }}</i>{% endif %}</a></div>
   {% if tab == 'att' %}
   {% set s = att_sum %}
   <div class="panel">
@@ -47,7 +49,17 @@
   <div><b>{{ month_name[run.month] }} {{ run.year }}</b><span>{{ l.present_days }} days present</span></div>
   <div class="r"><b>৳ {{ '{:,.0f}'.format(l.net_pay) }}</b><span>net pay ›</span></div></a>
   {% else %}<p class="hint">No payslip yet. Payslips appear here after the month's payroll is finalized.</p>{% endfor %}</div>
+  {% elif tab == 'notices' %}
+  <div class="panel nb"><h3>📢 Notice board</h3>
+  {% for n, read in board %}<a class="nb-row nb-{{ n.priority }}{{ ' unread' if not read }}" href="/m/notice/{{ n.id }}">
+  <div class="nb-top">{% if n.pinned %}📌 {% endif %}{% if n.priority != 'NORMAL' %}<span class="nb-pri">{{ priorities[n.priority] }}</span>{% endif %}{% if not read %}<span class="nb-new">NEW</span>{% endif %}<span class="nb-date">{{ n.publish_at.strftime('%d %b') }}</span></div>
+  <b>{{ n.title }}</b><span>{{ n.body|truncate(110) }}{% if n.attachment %} 📎{% endif %}</span></a>
+  {% else %}<p class="hint">No notice right now. Notices from the management appear here.</p>{% endfor %}</div>
   {% elif tab != 'leave' %}
+  {% if board %}<div class="panel nb nb-home"><div class="nb-head"><h3>📢 Notice board</h3><a href="/m?tab=notices">All{% if board|length > 2 %} ({{ board|length }}){% endif %} ›</a></div>
+  {% for n, read in board[:2] %}<a class="nb-row nb-{{ n.priority }}{{ ' unread' if not read }}" href="/m/notice/{{ n.id }}">
+  <div class="nb-top">{% if n.pinned %}📌 {% endif %}{% if n.priority != 'NORMAL' %}<span class="nb-pri">{{ priorities[n.priority] }}</span>{% endif %}{% if not read %}<span class="nb-new">NEW</span>{% endif %}<span class="nb-date">{{ n.publish_at.strftime('%d %b') }}</span></div>
+  <b>{{ n.title }}</b><span>{{ n.body|truncate(90) }}</span></a>{% endfor %}</div>{% endif %}
   <div class="clock" id="clock">--:--</div><div class="date" id="date"></div>
   {% if emp.allow_mobile %}
   <div class="cam"><video id="cam" autoplay playsinline muted></video><canvas id="snap" style="display:none"></canvas>
@@ -133,6 +145,19 @@ if ($("punch")) $("punch").onclick = async () => {
     btn.disabled = false;
   }, {enableHighAccuracy: true, timeout: 20000, maximumAge: 0});
 };
+// LAILA Punch app: give it the key for background notices / tracking; a page open in the browser shares location itself
+const TRACK = {{ track|tojson }}, DEVICE_TOKEN = {{ device_token|tojson }};
+if (window.LailaApp) { try { if (DEVICE_TOKEN) LailaApp.setToken(DEVICE_TOKEN); LailaApp.trackingChanged(!!TRACK.enabled); } catch (e) {} }
+function sendLocation() {
+  if (!TRACK.active_now || !navigator.geolocation) return;
+  navigator.geolocation.getCurrentPosition(async pos => {
+    let battery = null; try { if (navigator.getBattery) battery = Math.round((await navigator.getBattery()).level * 100); } catch (e) {}
+    fetch("/m/api/location", {method: "POST", credentials: "same-origin", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: Math.round(pos.coords.accuracy),
+                            battery: battery, source: "PAGE"})}).catch(() => {});
+  }, () => {}, {enableHighAccuracy: true, timeout: 20000, maximumAge: 60000});
+}
+if (TRACK.active_now) { sendLocation(); setInterval(sendLocation, TRACK.interval * 60000); }
 (function(){var lt=$("lt");if(!lt)return;var d1=$("d1"),d2=$("d2"),h=$("dochint");
 function upd(){var o=lt.options[lt.selectedIndex];if(!o)return;var r=o.dataset.rule,a=+o.dataset.after||0,n=Math.round((new Date(d2.value)-new Date(d1.value))/864e5)+1;
 var need=r==='ALWAYS'||(r==='OVER_DAYS'&&n>a);h.textContent=(n>0?n+' day(s). ':'')+(need?'Attach: '+o.dataset.label+' (required).':'');h.style.color=need?'#b3261e':'';}

@@ -54,6 +54,7 @@ import android.os.Build;
 import android.provider.MediaStore;
 import android.webkit.CookieManager;
 import android.widget.Toast;
+import android.webkit.JavascriptInterface;
 
 /**
  * LAILA Punch - LAILA GROUP Payroll mobile attendance.
@@ -74,17 +75,82 @@ public class MainActivity extends Activity {
     private PermissionRequest pendingRequest;
     private ValueCallback<Uri[]> fileCallback;
     private boolean askingTrust;
+    private boolean askedBackground;
+    static volatile boolean inFront;
+    private static final int REQ_BG = 3;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        SyncJob.channels(this);
         askPermissions();
         if (server().isEmpty()) {
             showSetup(null);
         } else {
             showWeb();
+            if (!prefs.getString("token", "").isEmpty()) SyncJob.schedule(this);
         }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        inFront = true;
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        inFront = false;
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {          // a notice notification was tapped
+        super.onNewIntent(intent);
+        String path = intent.getStringExtra("open");
+        if (path != null && web != null && !server().isEmpty()) web.loadUrl(server() + path);
+    }
+
+    /** Called by the server's mobile page (only inside this app). */
+    private class Bridge {
+        @JavascriptInterface
+        public void setToken(String token) {
+            if (token == null || token.isEmpty() || token.equals(prefs.getString("token", ""))) return;
+            prefs.edit().putString("token", token).apply();
+            SyncJob.schedule(MainActivity.this);
+            SyncJob.runNow(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public void trackingChanged(boolean on) {
+            prefs.edit().putBoolean("tracking", on).apply();
+            if (on) runOnUiThread(MainActivity.this::askBackgroundLocation);
+        }
+    }
+
+    /** HR switched on location sharing: Android needs "Allow all the time" to send it while the app is closed. */
+    private void askBackgroundLocation() {
+        if (Build.VERSION.SDK_INT < 29 || askedBackground || has(Manifest.permission.ACCESS_BACKGROUND_LOCATION)) return;
+        askedBackground = true;
+        new AlertDialog.Builder(this)
+                .setTitle("Location sharing")
+                .setMessage("HR has switched on location sharing for you during work hours. To send it while the app "
+                        + "is closed, Android needs location access \"Allow all the time\" for LAILA Punch.\n\n"
+                        + "Outside work hours nothing is stored.")
+                .setPositiveButton("Continue", (d, w) -> {
+                    if (Build.VERSION.SDK_INT == 29) {
+                        requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,
+                                Manifest.permission.ACCESS_BACKGROUND_LOCATION}, REQ_BG);
+                    } else if (has(Manifest.permission.ACCESS_FINE_LOCATION)) {
+                        requestPermissions(new String[]{Manifest.permission.ACCESS_BACKGROUND_LOCATION}, REQ_BG);
+                    } else {
+                        requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION}, REQ_PERMS);
+                        askedBackground = false;
+                    }
+                })
+                .setNegativeButton("Not now", null)
+                .show();
     }
 
     private String server() {
@@ -93,7 +159,10 @@ public class MainActivity extends Activity {
 
     // ------------------------------------------------------------------ permissions
     private void askPermissions() {
-        String[] need = {Manifest.permission.CAMERA, Manifest.permission.ACCESS_FINE_LOCATION,
+        String[] need = Build.VERSION.SDK_INT >= 33
+                ? new String[]{Manifest.permission.CAMERA, Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.POST_NOTIFICATIONS}
+                : new String[]{Manifest.permission.CAMERA, Manifest.permission.ACCESS_FINE_LOCATION,
                 Manifest.permission.ACCESS_COARSE_LOCATION};
         boolean missing = false;
         for (String p : need) {
@@ -109,6 +178,8 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
         super.onRequestPermissionsResult(code, perms, results);
+        if (code == REQ_PERMS && prefs.getBoolean("tracking", false) && has(Manifest.permission.ACCESS_FINE_LOCATION))
+            askBackgroundLocation();
         if (geoCallback != null) {
             geoCallback.invoke(geoOrigin, has(Manifest.permission.ACCESS_FINE_LOCATION)
                     || has(Manifest.permission.ACCESS_COARSE_LOCATION), false);
@@ -243,6 +314,7 @@ public class MainActivity extends Activity {
         ws.setGeolocationEnabled(true);
         ws.setMediaPlaybackRequiresUserGesture(false);
         ws.setUserAgentString(ws.getUserAgentString() + " LailaPunch/" + version());
+        web.addJavascriptInterface(new Bridge(), "LailaApp");
 
         web.setWebChromeClient(new WebChromeClient() {
             @Override
@@ -321,6 +393,10 @@ public class MainActivity extends Activity {
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
                 Uri u = req.getUrl();
                 String base = Uri.parse(server()).getHost();
+                if ("/m/logout".equals(u.getPath())) {        // logged out: no more background notices / location
+                    prefs.edit().remove("token").remove("tracking").remove("last_notice").apply();
+                    SyncJob.stop(MainActivity.this);
+                }
                 if (base != null && base.equalsIgnoreCase(u.getHost())) return false;
                 try {
                     startActivity(new Intent(Intent.ACTION_VIEW, u));    // other links: phone browser
@@ -331,7 +407,8 @@ public class MainActivity extends Activity {
         });
         web.setDownloadListener((url, ua, disposition, mime, length) -> downloadFile(url, mime));
         setContentView(web);
-        web.loadUrl(server() + "/m");
+        String open = getIntent() != null ? getIntent().getStringExtra("open") : null;
+        web.loadUrl(server() + (open != null && open.startsWith("/m") ? open : "/m"));
     }
 
     @Override
@@ -576,7 +653,8 @@ public class MainActivity extends Activity {
                 if (web != null) web.reload(); else if (!server().isEmpty()) showWeb();
                 return true;
             case 2:
-                prefs.edit().remove("ca").apply();
+                prefs.edit().remove("ca").remove("token").remove("tracking").remove("last_notice").apply();
+                SyncJob.stop(this);
                 showSetup(null);
                 return true;
             case 3:

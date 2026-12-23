@@ -32,6 +32,8 @@ PERMS: dict[str, str] = {
     "logs.view": "Error log and activity log",
     "data.delete": "DELETE data - Delete centre and bulk delete (employees, punches, payslips, photos ...)",
     "reports.export": "Export reports to Excel / PDF",
+    "notices.manage": "Notice board: publish notices to employees' phones and see who read them",
+    "tracking.manage": "Location tracking: switch it on for chosen employees and see their location (Admin)",
     "self.service": "My page: own profile, attendance, leave requests, payslips and assets (Staff)",
 }
 
@@ -60,6 +62,7 @@ GROUPS = [
     ("Attendance", ["attendance.view", "attendance.process", "shifts.manage", "holidays.manage"]),
     ("Leave", ["leave.manage", "leave.approve_dept", "leave.approve_final", "leave.policy"]),
     ("Payroll", ["payroll.view", "payroll.process", "payroll.finalize", "payroll.edit", "policy.edit"]),
+    ("Notices & tracking", ["notices.manage", "tracking.manage"]),
     ("Administration", ["company.manage", "users.manage", "backup.manage", "logs.view", "data.delete"]),
 ]
 
@@ -68,7 +71,8 @@ BUILTIN_ROLES: dict[str, tuple[str, list[str]]] = {
     "ADMIN": ("Administrator - everything except deleting data", [p for p in PERMS if p != "data.delete"]),
     "HR": ("HR", ["dashboard.view", "reports.export", "employees.view", "employees.edit", "salary.view",
                   "punches.view", "punches.edit", "machines.manage", "attendance.view", "attendance.process",
-                  "leave.manage", "holidays.manage", "payroll.view", "payroll.process", "logs.view"]),
+                  "leave.manage", "holidays.manage", "payroll.view", "payroll.process", "logs.view",
+                  "notices.manage"]),
     "ACCOUNTS": ("Accounts", ["dashboard.view", "reports.export", "employees.view", "salary.view", "punches.view",
                               "attendance.view", "attendance.process", "payroll.view", "payroll.process",
                               "payroll.finalize", "policy.edit"]),
@@ -92,6 +96,7 @@ ROLE_MIGRATIONS = [
     (2, "HR", ["salary.edit"], ["shifts.manage"]),
     # salary & payment, mobile attendance and appointment letters: Admin only
     (3, "HR", [], ["salary.edit"]),
+    (4, "HR", ["notices.manage"], []),        # notice board for HR; location tracking stays Admin only
 ]
 
 

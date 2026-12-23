@@ -1,0 +1,39 @@
+{% extends "base.html" %}{% block title %}Location tracking{% endblock %}{% block heading %}Location tracking{% endblock %}
+{% block content %}
+<div class="panel"><p class="hint" style="margin:0">Only the employees you switch on here are tracked, and only <b>{{ c.days_text }}, {{ c.track_start }}–{{ c.track_end }}</b>. Their LAILA Punch app sends the phone's location about every <b>{{ c.interval }} minutes</b> (phone power-saving can delay it); anything sent outside these hours is not stored. The employee sees on the phone that location sharing is on. Locations are kept {{ c.keep }} days.</p></div>
+
+<div class="cards">
+<div class="metric g"><span>Tracking switched on</span><strong>{{ tracked_count }}</strong></div>
+<div class="metric"><span>Sent a location in the last hour</span><strong>{{ recent }}</strong></div>
+</div>
+
+<div class="panel"><form method="get" class="inline">
+<div><label>Find employees</label><input name="q" value="{{ q }}" placeholder="ID, name or designation"></div>
+<div><label>Company</label><select name="company_id">{% if not user.company_id %}<option value="">All</option>{% endif %}{% for co in companies %}<option value="{{ co.id }}" {{ 'selected' if company_id == co.id }}>{{ co.code }}</option>{% endfor %}</select></div>
+<div><label>Department</label><select name="department_id"><option value="">All</option>{% for d in departments %}<option value="{{ d.id }}" {{ 'selected' if department_id == d.id|string }}>{{ d.name }}</option>{% endfor %}</select></div>
+<div><label style="color:inherit"><input type="checkbox" name="only" value="on" {{ 'checked' if only == 'on' }}> only tracked</label></div>
+<button class="sec">Show</button> <a href="/tracking">Tracked only</a></form></div>
+
+<form method="post" action="/tracking/employees" class="panel"><input type="hidden" name="back" value="{{ request.url.path }}?{{ request.url.query }}">
+<h3>{{ 'Employees found' if searched else 'Employees being tracked' }} ({{ emps|length }})</h3>
+{% if emps %}<div class="table-wrap fit"><table><tr><th><input type="checkbox" id="allon" title="tick all"></th><th>Track</th><th>Employee</th><th>Department</th><th>Last location</th><th>Battery</th><th></th></tr>
+{% for e in emps %}{% set p = seen.get(e.id) %}<tr><td><input type="hidden" name="shown" value="{{ e.id }}"><input type="checkbox" class="on" name="on" value="{{ e.id }}" {{ 'checked' if e.track_location }}></td>
+<td>{% if e.track_location %}<span class="tag yes">ON</span>{% else %}<span class="tag">off</span>{% endif %}</td>
+<td>{{ e.employee_code }} {{ e.full_name }}<div class="hint" style="margin:0">{{ e.designation or '' }} · {{ e.company.code if e.company }}</div></td><td>{{ e.department.name if e.department else '' }}</td>
+<td>{% if p %}{{ p.at.strftime('%d %b %H:%M') }} <a href="https://maps.google.com/?q={{ '%.6f'|format(p.latitude) }},{{ '%.6f'|format(p.longitude) }}" target="_blank">📍 map</a> <small class="hint" style="margin:0">±{{ p.accuracy|int }} m</small>{% elif e.track_location %}<span class="hint" style="margin:0;white-space:normal;display:block;max-width:330px">nothing yet - the employee must open the LAILA Punch app once and allow location "all the time"</span>{% endif %}</td>
+<td>{{ (p.battery ~ '%') if p and p.battery is not none else '' }}</td>
+<td style="white-space:nowrap">{% if p or e.track_location %}<a href="/tracking/{{ e.id }}">Day route ›</a>{% endif %}</td></tr>{% endfor %}</table></div>
+<p style="margin-top:10px"><button>Save tracking on / off</button> <span class="hint">Tick = tracked. Only the employees listed here are changed.</span></p>
+{% else %}<p class="hint">{{ 'Nobody found.' if searched else 'Nobody is tracked yet. Find employees above (by name, company or department), tick them and save.' }}</p>{% endif %}</form>
+
+<form method="post" action="/tracking/settings" class="panel" id="settings"><h3>Tracking hours</h3>
+<div class="form-grid">
+<div><label>From</label><input type="time" name="start" value="{{ c.track_start }}"></div>
+<div><label>To</label><input type="time" name="end" value="{{ c.track_end }}"></div>
+<div><label>Every (minutes, at least 15)</label><input type="number" name="interval" min="15" max="240" value="{{ c.interval }}"></div>
+<div><label>Keep locations (days)</label><input type="number" name="keep" min="7" max="730" value="{{ c.keep }}"></div>
+</div>
+<p style="margin:10px 0 0">{% for dn in day_names %}<label style="display:inline-block;margin-right:12px;color:inherit"><input type="checkbox" name="days" value="{{ loop.index0 }}" {{ 'checked' if loop.index0 in c.days }}> {{ dn }}</label>{% endfor %}</p>
+<p><button class="sec">Save hours</button></p></form>
+<script>(function(){var a=document.getElementById('allon');if(a)a.addEventListener('change',function(){document.querySelectorAll('.on').forEach(function(x){x.checked=a.checked})});})();</script>
+{% endblock %}

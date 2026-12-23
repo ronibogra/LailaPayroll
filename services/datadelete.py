@@ -11,7 +11,8 @@ from sqlalchemy import delete, func, or_, select
 from config import DATA_DIR
 from models import (AttendanceLog, AuditLog, Company, DailyAttendance, Department, Device, Employee, EmployeeAsset,
                     EmployeeChange, EmployeeComponent, EmployeeDocument, EmployeeSeparation, ErrorLog, Holiday, Leave,
-                    LeaveType, PayComponent, PayrollAdjustment, PayrollLine, PayrollRun, Shift, SpecialHoliday, User)
+                    LeaveType, PayComponent, PayrollAdjustment, PayrollLine, PayrollRun, Shift, SpecialHoliday, User,
+                    PunchRequest, Notice, NoticeRead, LocationPing)
 from services import documents as docs
 
 
@@ -49,7 +50,7 @@ def wipe_employee(db, emp: Employee, with_punches: bool = False, with_final: boo
             docs.delete_file(lv.document)
         db.delete(lv)
     for model in (DailyAttendance, EmployeeAsset, EmployeeSeparation, PayrollAdjustment, EmployeeComponent,
-                  EmployeeChange, PayrollLine):
+                  EmployeeChange, PayrollLine, PunchRequest, NoticeRead, LocationPing):
         db.execute(delete(model).where(model.employee_id == emp.id))
     for u in db.scalars(select(User).where(User.employee_id == emp.id)):
         if u.role == "STAFF":
@@ -166,6 +167,8 @@ def _del_shift(db, s, o):
 def _del_department(db, d, o):
     for e in db.scalars(select(Employee).where(Employee.department_id == d.id)):
         e.department_id = None
+    for n in db.scalars(select(Notice).where(Notice.department_id == d.id)):
+        n.department_id = None
     db.delete(d)
     return ""
 
@@ -180,6 +183,8 @@ def _del_company(db, c, o):
         db.delete(r)
     for u in db.scalars(select(User).where(User.company_id == c.id)):
         u.company_id = None
+    for n in db.scalars(select(Notice).where(Notice.company_id == c.id)):
+        _del_notice(db, n, o)
     db.delete(c)
     return ""
 
@@ -189,6 +194,14 @@ def _del_leave_type(db, t, o):
     if n:
         return f"{t.code}: used by {n} leave record(s) - delete those first or set the type inactive"
     db.delete(t)
+    return ""
+
+
+def _del_notice(db, n, o):
+    from services.notices import remove_file
+    remove_file(n)
+    db.execute(delete(NoticeRead).where(NoticeRead.notice_id == n.id))
+    db.delete(n)
     return ""
 
 
@@ -289,6 +302,16 @@ SECTIONS: list[Section] = [
              ("To", lambda r: _d(r.end_date)), ("Days", lambda r: r.days), ("Status", lambda r: _status(r.status))],
             order=(Leave.start_date.desc(),), date_col=Leave.start_date, emp_on=Leave.employee_id == EMP.id,
             search=[Leave.leave_type], delete_one=_del_leave),
+    Section("locations", "Tracked locations", "Attendance", LocationPing,
+            [("Employee", _emp), ("Time", lambda r: r.at.strftime("%d/%m/%Y %H:%M")),
+             ("Location", lambda r: f"{r.latitude:.5f}, {r.longitude:.5f}"), ("± m", lambda r: f"{r.accuracy:.0f}")],
+            order=(LocationPing.at.desc(),), date_col=LocationPing.at, emp_on=LocationPing.employee_id == EMP.id,
+            note="Locations sent by the phones of tracked employees."),
+    Section("notices", "Notices", "Attendance", Notice,
+            [("Title", lambda r: r.title), ("For", lambda r: r.company.code if r.company else "All"),
+             ("Shown from", lambda r: r.publish_at.strftime("%d/%m/%Y")), ("Active", lambda r: "Yes" if r.active else "No")],
+            order=(Notice.publish_at.desc(),), date_col=Notice.publish_at, search=[Notice.title],
+            company_col=Notice.company_id, delete_one=_del_notice, note="Notice board notices with their attachments."),
     Section("holidays", "Holidays", "Attendance", Holiday,
             [("Date", lambda r: _d(r.day)), ("Name", lambda r: r.name)],
             order=(Holiday.day.desc(),), date_col=Holiday.day, search=[Holiday.name]),

@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#00a651"><title>{{ n.title }} · {{ brand.name }}</title>
+<link rel="icon" href="/brand/logo.png?v={{ brand.logo_version }}"><link rel="stylesheet" href="/static/css/style.css"></head>
+<body><div class="m-wrap">
+<div class="m-head"><img src="/brand/logo.png?v={{ brand.logo_version }}" alt="LG"><div><b>{{ brand.name }}</b><div class="hint" style="margin:0">Notice board</div></div></div>
+<p style="margin:0 0 10px"><a href="/m?tab=notices" style="color:#1a4fa0;font-weight:600;text-decoration:none">‹ All notices</a></p>
+<div class="panel nb-{{ n.priority }}">
+<div class="nb-top">{% if n.pinned %}📌 {% endif %}{% if n.priority != 'NORMAL' %}<span class="nb-pri">{{ priorities[n.priority] }}</span>{% endif %}<span class="nb-date">{{ n.publish_at.strftime('%d %B %Y, %I:%M %p') }}</span></div>
+<h2 style="margin:8px 0 10px;font-size:20px">{{ n.title }}</h2>
+<div class="nb-body">{{ n.body }}</div>
+{% if n.attachment %}<p style="margin-top:14px"><a class="btn" href="/m/notice/{{ n.id }}/file" style="display:block;text-align:center">📎 Open {{ n.attachment_name }}</a></p>{% endif %}
+<p class="hint" style="margin:14px 0 0">From: {{ n.company.name if n.company else brand.name }}{{ ' · ' ~ n.department.name if n.department }}</p>
+</div>
+<div class="product-foot"><img src="/static/img/sphere-payroll-small.png" alt="LAILA GROUP Payroll"><p class="hint">{{ settings.developer_credit }}<br>Version {{ app_version }}</p></div>
+</div></body></html>

@@ -1,0 +1,17 @@
+{% extends "base.html" %}{% block title %}Notice - who read it{% endblock %}{% block heading %}Notice · who read it{% endblock %}
+{% block content %}
+<div class="panel"><span class="tag nt-{{ n.priority }}">{{ priorities[n.priority] }}</span> <h2 style="display:inline;margin-left:6px">{{ n.title }}</h2>
+<p class="hint">{{ n.company.name if n.company else 'All companies' }}{{ ' · ' ~ n.department.name if n.department }} · from {{ n.publish_at.strftime('%d %b %Y %H:%M') }}{{ ' until ' ~ n.expires_on.strftime('%d %b %Y') if n.expires_on }} · by {{ n.created_by }}</p>
+<div style="white-space:pre-wrap">{{ n.body }}</div>{% if n.attachment %}<p><a href="/notices/{{ n.id }}/file" target="_blank">📎 {{ n.attachment_name }}</a></p>{% endif %}
+<p><a class="btn sec" href="/notices?edit={{ n.id }}#form">Edit</a> <a class="btn sec" href="/notices">Back</a></p></div>
+<div class="cards">
+<div class="metric g"><span>Read</span><strong>{{ read|length }}</strong></div>
+<div class="metric a"><span>Not read yet</span><strong>{{ unread|length }}</strong></div>
+<div class="metric"><span>Read %</span><strong>{{ (read|length * 100 // (read|length + unread|length)) if (read or unread) else 0 }}%</strong></div></div>
+<div class="grid2">
+<div class="panel"><h3>Not read yet ({{ unread|length }})</h3><div class="table-wrap" style="max-height:520px"><table><tr><th>Employee</th><th>Department</th><th>Mobile</th></tr>
+{% for e in unread %}<tr><td>{{ e.employee_code }} {{ e.full_name }}</td><td>{{ e.department.name if e.department else '' }}</td><td>{{ e.phone or '' }}</td></tr>{% else %}<tr><td colspan="3" class="hint">Everybody has read it.</td></tr>{% endfor %}</table></div></div>
+<div class="panel"><h3>Read ({{ read|length }})</h3><div class="table-wrap" style="max-height:520px"><table><tr><th>Employee</th><th>Department</th><th>Read at</th></tr>
+{% for e, t in read %}<tr><td>{{ e.employee_code }} {{ e.full_name }}</td><td>{{ e.department.name if e.department else '' }}</td><td>{{ t.strftime('%d %b %H:%M') }}</td></tr>{% else %}<tr><td colspan="3" class="hint">Nobody yet.</td></tr>{% endfor %}</table></div></div>
+</div>
+{% endblock %}

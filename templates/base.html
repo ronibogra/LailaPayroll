@@ -40,6 +40,9 @@
   <a class="sub {{ 'active' if path == '/payroll/inputs' and ptab == 'other' }}" href="/payroll/inputs?tab=other">Other</a>
   <a class="sub {{ 'active' if path == '/payroll/bonus' }}" href="/payroll/bonus">Festival bonus</a>{% endif %}
   {% if 'payroll.edit' in pm %}<a href="/payroll/components" class="{{ 'active' if path.startswith('/payroll/components') }}">Pay components</a>{% endif %}
+  {% if 'notices.manage' in pm or 'tracking.manage' in pm %}<div class="nav-label">STAFF APP</div>{% endif %}
+  {% if 'notices.manage' in pm %}<a href="/notices" class="{{ 'active' if path.startswith('/notices') }}">📢 Notice board</a>{% endif %}
+  {% if 'tracking.manage' in pm %}<a href="/tracking" class="{{ 'active' if path.startswith('/tracking') }}">📍 Location tracking</a>{% endif %}
   {% if ['company.manage', 'policy.edit', 'holidays.manage', 'payroll.view', 'attendance.view']|select('in', pm)|list %}<a href="/settings" class="{{ 'active' if path.startswith('/settings') }}">Settings</a>{% endif %}
   {% if 'logs.view' in pm or 'users.manage' in pm or 'backup.manage' in pm or 'company.manage' in pm %}<div class="nav-label">ADMIN</div>{% endif %}
   {% if 'appointment.letter' in pm %}<a href="/appointment-letter" class="{{ 'active' if path.startswith('/appointment-letter') or path.startswith('/letters') }}">Letters</a>{% endif %}

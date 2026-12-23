@@ -1,0 +1,50 @@
+{% extends "base.html" %}{% block title %}{{ e.full_name }} - route{% endblock %}{% block heading %}Location · {{ e.employee_code }} {{ e.full_name }}{% endblock %}
+{% block content %}
+<div class="panel"><div class="att-nav" style="max-width:520px"><a href="?day={{ prev }}">‹ {{ prev.strftime('%d %b') }}</a><b>{{ d.strftime('%A %d %B %Y') }}</b>{% if nxt %}<a href="?day={{ nxt }}">{{ nxt.strftime('%d %b') }} ›</a>{% else %}<span></span>{% endif %}</div>
+<form method="get" class="inline"><div><label>Day</label><input type="date" name="day" value="{{ d }}"></div><button class="sec">Show</button> <a href="/tracking">Back to tracking</a> · <a href="/employees/{{ e.id }}">Profile</a></form>
+{% if not e.track_location %}<p class="alert info" style="margin:10px 0 0">Tracking is switched <b>off</b> for this employee now - only old locations are shown.</p>{% endif %}</div>
+<div class="cards">
+<div class="metric"><span>Locations this day</span><strong>{{ pts|length }}</strong></div>
+<div class="metric"><span>First / last</span><strong style="font-size:20px">{{ pts[0].at.strftime('%H:%M') ~ ' – ' ~ pts[-1].at.strftime('%H:%M') if pts else '-' }}</strong></div>
+<div class="metric"><span>Distance (straight lines)</span><strong>{{ km }} km</strong></div>
+<div class="metric"><span>Battery at last location</span><strong>{{ (pts[-1].battery ~ '%') if pts and pts[-1].battery is not none else '-' }}</strong></div>
+</div>
+{% if pts %}
+<div class="panel"><div id="map" style="height:460px;border-radius:10px;background:#eef1f5"></div>
+<p class="hint" id="maphint" style="margin:6px 0 0">Green = first location, red = last. Click a point for the time.</p></div>
+{% endif %}
+<div class="grid2">
+<div class="panel"><h3>Locations ({{ pts|length }})</h3><div class="table-wrap" style="max-height:440px"><table><tr><th>Time</th><th>Location</th><th class="num">± m</th><th class="num">Battery</th><th>From</th></tr>
+{% for p in pts %}<tr><td>{{ p.at.strftime('%H:%M') }}</td><td><a href="https://maps.google.com/?q={{ '%.6f'|format(p.latitude) }},{{ '%.6f'|format(p.longitude) }}" target="_blank">{{ '%.5f'|format(p.latitude) }}, {{ '%.5f'|format(p.longitude) }}</a></td><td class="num">{{ p.accuracy|int }}</td><td class="num">{{ p.battery if p.battery is not none else '' }}</td><td>{{ 'app open' if p.source == 'PAGE' else 'background' }}</td></tr>
+{% else %}<tr><td colspan="5" class="hint">No location for this day.</td></tr>{% endfor %}</table></div></div>
+<div class="panel"><h3>Punches this day</h3><div class="table-wrap"><table><tr><th>Time</th><th>From</th><th>Location</th></tr>
+{% for p in punches %}<tr><td>{{ p.punch_time.strftime('%H:%M') }}</td><td><span class="tag">{{ p.source }}</span></td><td>{% if p.latitude %}<a href="https://maps.google.com/?q={{ p.latitude }},{{ p.longitude }}" target="_blank">📍 map</a>{% endif %}</td></tr>{% else %}<tr><td colspan="3" class="hint">No punch.</td></tr>{% endfor %}</table></div>
+<p class="hint">Tracking hours: {{ c.days_text }}, {{ c.track_start }}–{{ c.track_end }}, about every {{ c.interval }} min.</p></div>
+</div>
+{% if pts %}
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+<script>
+var PTS = {{ pts_json|safe }};
+function drawPlain(){   // no internet on this PC: draw the route without a map background
+  var el=document.getElementById('map'),W=el.clientWidth,H=460,lat=PTS.map(p=>p[0]),lng=PTS.map(p=>p[1]);
+  var a=Math.min(...lat),b=Math.max(...lat),c=Math.min(...lng),d=Math.max(...lng),sp=Math.max(b-a,d-c,0.0005);
+  var X=v=>30+(v-c)/sp*(Math.min(W,H)-60)+(W-Math.min(W,H))/2,Y=v=>H-30-(v-a)/sp*(H-60);
+  var s='<svg width="'+W+'" height="'+H+'"><polyline fill="none" stroke="#2a78d6" stroke-width="2" points="'+PTS.map(p=>X(p[1])+','+Y(p[0])).join(' ')+'"/>';
+  PTS.forEach(function(p,i){var col=i==0?'#0ca30c':(i==PTS.length-1?'#d03b3b':'#2a78d6');
+    s+='<circle cx="'+X(p[1])+'" cy="'+Y(p[0])+'" r="'+(i==0||i==PTS.length-1?7:4.5)+'" fill="'+col+'" stroke="#fff" stroke-width="2"><title>'+p[2]+'</title></circle>';});
+  el.innerHTML=s+'</svg>';
+  document.getElementById('maphint').textContent='Map background needs internet on this PC - the route is drawn without it. Open a point in Google Maps from the list.';
+}
+var sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js';
+sc.onload=function(){
+  var m=L.map('map'),ll=PTS.map(p=>[p[0],p[1]]);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(m);
+  L.polyline(ll,{color:'#2a78d6',weight:3}).addTo(m);
+  PTS.forEach(function(p,i){var col=i==0?'#0ca30c':(i==PTS.length-1?'#d03b3b':'#2a78d6');
+    L.circleMarker([p[0],p[1]],{radius:i==0||i==PTS.length-1?8:5,color:'#fff',weight:2,fillColor:col,fillOpacity:1}).addTo(m)
+     .bindPopup('<b>'+p[2]+'</b><br>± '+Math.round(p[3])+' m'+(p[4]!=null?'<br>battery '+p[4]+'%':''));});
+  m.fitBounds(ll,{padding:[30,30],maxZoom:17});};
+sc.onerror=drawPlain;document.head.appendChild(sc);
+</script>
+{% endif %}
+{% endblock %}

@@ -97,6 +97,7 @@ class Employee(Base):
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     allow_mobile: Mapped[bool] = mapped_column(Boolean, default=False)    # may punch from phone
     mobile_pin_hash: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    track_location: Mapped[bool] = mapped_column(Boolean, default=False)  # Admin: phone sends location in work hours
     payment_mode: Mapped[str] = mapped_column(String(10), default="BANK")  # BANK (default) / CASH / MOBILE
     # part to bank / wallet when the rest is paid in cash: "" = all by pay mode, FIXED = Tk amount, PERCENT = % of net
     split_mode: Mapped[str] = mapped_column(String(10), default="")
@@ -282,6 +283,51 @@ class PunchRequest(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now_local)
     decided_by: Mapped[str | None] = mapped_column(String(80), nullable=True)
     decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    employee = relationship("Employee", viewonly=True)
+
+
+class Notice(Base):
+    """Management notice: shown on the employees' phone home screen (notice board) and as a phone notification."""
+    __tablename__ = "notices"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(200))
+    body: Mapped[str] = mapped_column(Text, default="")
+    priority: Mapped[str] = mapped_column(String(10), default="NORMAL")        # NORMAL / IMPORTANT / URGENT
+    company_id: Mapped[int | None] = mapped_column(ForeignKey("companies.id"), nullable=True)      # None = all
+    department_id: Mapped[int | None] = mapped_column(ForeignKey("departments.id"), nullable=True)  # None = all
+    attachment: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    attachment_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    pinned: Mapped[bool] = mapped_column(Boolean, default=False)
+    publish_at: Mapped[datetime] = mapped_column(DateTime, default=now_local, index=True)
+    expires_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_by: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now_local)
+    company = relationship("Company", viewonly=True)
+    department = relationship("Department", viewonly=True)
+
+
+class NoticeRead(Base):
+    __tablename__ = "notice_reads"
+    __table_args__ = (UniqueConstraint("notice_id", "employee_id", name="uq_notice_read"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    notice_id: Mapped[int] = mapped_column(ForeignKey("notices.id"), index=True)
+    employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id"), index=True)
+    read_at: Mapped[datetime] = mapped_column(DateTime, default=now_local)
+
+
+class LocationPing(Base):
+    """Location sent by the phone of an employee whose tracking an Admin switched on (work hours only)."""
+    __tablename__ = "location_pings"
+    __table_args__ = (Index("ix_ping_emp_at", "employee_id", "at"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id"))
+    at: Mapped[datetime] = mapped_column(DateTime)
+    latitude: Mapped[float] = mapped_column()
+    longitude: Mapped[float] = mapped_column()
+    accuracy: Mapped[float] = mapped_column(default=0)
+    battery: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    source: Mapped[str] = mapped_column(String(10), default="APP")        # APP (background) / PAGE (app open)
     employee = relationship("Employee", viewonly=True)
 
 

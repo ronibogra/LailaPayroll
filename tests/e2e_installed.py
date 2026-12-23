@@ -9,7 +9,7 @@ import re
 import sys
 import time
 from calendar import month_name as month_name_
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 import requests
 import urllib3
@@ -588,6 +588,77 @@ def main():
     head = [ws.cell(5, i).value for i in range(1, ws.max_column + 1)]
     vals = {(ws.cell(i, head.index("Code") + 1).value, ws.cell(i, head.index("Status") + 1).value) for i in range(6, ws.max_row + 1)}
     ok(("HO-0001", "Approved") in vals and ("12127", "Approved") in vals and len(vals) == 2, f"leave report: {vals}")
+
+    step("notice board on the phones (read count, scheduled, per company / department) + location tracking")
+    r = page(s, "/notices", must="New notice")
+    acc_dept = re.search(r'<option value="(\d+)"\s*>Accounts</option>', r.text).group(1)
+    post(s, "/notices/save", {"title": "Office closed on CI Day", "body": "All offices are closed.\nEnjoy the day!",
+                              "priority": "IMPORTANT", "pinned": "1"},
+         files={"attachment": ("circular.pdf", b"%PDF-1.4 CI circular", "application/pdf")}, must="saved")
+    post(s, "/notices/save", {"title": "Accounts meeting at 4 pm", "body": "Accounts team only.", "priority": "URGENT",
+                              "company_id": "1", "department_id": acc_dept}, files={"_": ("", b"")}, must="saved")
+    post(s, "/notices/save", {"title": "Notice for next week", "body": "later",
+                              "publish_at": f"{today + timedelta(days=7)}T09:00"}, files={"_": ("", b"")}, must="saved")
+    post(s, "/notices/save", {"title": "x", "body": ""}, files={"_": ("", b"")}, must="Write a title", must_not=None)
+    post(s, "/notices/save", {"title": "Bad file", "body": "x"}, files={"attachment": ("virus.exe", b"MZ", "x/y")},
+         must="PDF, JPG or PNG", must_not=None)
+    page(s2, "/notices", must="New notice")                                  # HR may publish notices ...
+    post(s2, "/notices/save", {"title": "LTL only notice", "body": "for LTL staff"}, files={"_": ("", b"")}, must="saved")
+    ok(s2.get(BASE + "/tracking", timeout=30, headers={"accept": "text/html"}).status_code == 403,
+       "location tracking is Admin only")                                    # ... but not track people
+    r = page(s, "/notices", must="Scheduled")
+    ok("LTL only notice" in r.text and "On the board" in r.text, "admin sees all notices")
+    pm = requests.Session()
+    pm.post(HTTPS + "/m/login", data={"employee_code": "HO-0001", "pin": "4321"}, verify=False, timeout=30)
+    r = pm.get(HTTPS + "/m", verify=False, timeout=30)
+    ok("Notice board" in r.text and "Office closed on CI Day" in r.text and "Accounts meeting at 4 pm" in r.text
+       and "NEW" in r.text, "notices on the phone home screen")
+    ok("Notice for next week" not in r.text and "LTL only notice" not in r.text, "scheduled / other company notices hidden")
+    ok("DEVICE_TOKEN = \"\"" in r.text, "no device key for a normal browser")
+    j = pm.get(HTTPS + "/m/api/sync", verify=False, timeout=30).json()
+    ok(j["ok"] and j["unread"] == 2 and j["notices"][0]["title"] == "Office closed on CI Day", f"sync: {j}")
+    nid = j["notices"][0]["id"]
+    r = pm.get(HTTPS + f"/m/notice/{nid}", verify=False, timeout=30)
+    ok("Enjoy the day!" in r.text and "circular.pdf" in r.text, "full notice on the phone")
+    ok(pm.get(HTTPS + f"/m/notice/{nid}/file", verify=False, timeout=30).content.startswith(b"%PDF"), "notice attachment")
+    ok(pm.get(HTTPS + "/m/api/sync", verify=False, timeout=30).json()["unread"] == 1, "read notice is not unread")
+    r = page(s, f"/notices/{nid}", must="Md. Rahim")
+    ok(re.search(r"Read \(1\)", r.text), "who read the notice")
+    r = pm.get(HTTPS + "/m", headers={"User-Agent": "Mozilla/5.0 (Linux; Android 14) LailaPunch/4.2.80"}, verify=False,
+               timeout=30)
+    tok = re.search(r'DEVICE_TOKEN = "([^"]+)"', r.text).group(1)
+    app = {"Authorization": "Bearer " + tok}
+    j = requests.get(HTTPS + "/m/api/sync", headers=app, verify=False, timeout=30).json()
+    ok(j["ok"] and j["tracking"]["enabled"] is False, f"app background sync with its device key: {j}")
+    ok(requests.get(HTTPS + "/m/api/sync", headers={"Authorization": "Bearer nonsense"}, verify=False,
+                    timeout=30).status_code == 401, "wrong device key refused")
+    here = {"lat": 23.8001, "lng": 90.4001, "accuracy": 12, "battery": 77}
+    r = requests.post(HTTPS + "/m/api/location", json=here, headers=app, verify=False, timeout=30).json()
+    ok(not r["ok"] and "off" in r["message"], f"location of someone not tracked is not stored: {r}")
+    post(s, "/tracking/settings", {"start": "00:00", "end": "23:59", "interval": "15", "keep": "90",
+                                   "days": ["0", "1", "2", "3", "4", "5", "6"]}, must="saved")
+    post(s, "/tracking/employees", {"shown": rid, "on": rid, "back": "/tracking?q=HO-0001"}, must="Tracking changed for 1")
+    page(s, "/tracking", must="Md. Rahim")
+    j = requests.get(HTTPS + "/m/api/sync", headers=app, verify=False, timeout=30).json()
+    ok(j["tracking"]["enabled"] and j["tracking"]["active_now"], f"tracking switched on: {j['tracking']}")
+    r = requests.post(HTTPS + "/m/api/location", json=here, headers=app, verify=False, timeout=30).json()
+    ok(r["ok"], f"location stored: {r}")
+    ok("Location sharing is ON" in pm.get(HTTPS + "/m", verify=False, timeout=30).text, "employee sees sharing is on")
+    r = page(s, f"/tracking/{rid}", must="23.80010")
+    ok("77" in r.text and "OpenStreetMap" in r.text, "day route with map and battery")
+    page(s, f"/employees/{rid}", must="Location tracking")
+    loc_now = datetime.utcnow() + timedelta(hours=6)
+    win = ("01:00", "02:00") if loc_now.hour >= 12 else ("13:00", "14:00")
+    post(s, "/tracking/settings", {"start": win[0], "end": win[1], "interval": "15", "keep": "90",
+                                   "days": ["0", "1", "2", "3", "4", "5", "6"]}, must="saved")
+    r = requests.post(HTTPS + "/m/api/location", json={"lat": 23.81, "lng": 90.41}, headers=app, verify=False,
+                      timeout=30).json()
+    ok(not r["ok"] and "outside work hours" in r["message"], f"outside the tracking hours nothing is stored: {r}")
+    post(s, "/tracking/settings", {"start": "08:00", "end": "20:00", "interval": "15", "keep": "90",
+                                   "days": ["0", "1", "2", "3", "5", "6"]}, must="saved")
+    post(s, "/tracking/employees", {"shown": rid, "back": "/tracking"}, must="Tracking changed for 1")
+    page(s, "/delete?s=locations", must="Md. Rahim")
+    page(s, "/delete?s=notices", must="Office closed on CI Day")
 
     step("mobile punch: location is mandatory; outside the office is refused, or recorded with the distance")
     r = mob.post(HTTPS + "/m/punch", data={"latitude": "0", "longitude": "0", "accuracy": "10"}, verify=False, timeout=30)

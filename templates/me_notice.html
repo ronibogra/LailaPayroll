@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% block title %}{{ n.title }}{% endblock %}{% block heading %}Notice{% endblock %}
+{% block content %}
+<div class="panel nb-{{ n.priority }}" style="max-width:780px">
+<div class="nb-top">{% if n.pinned %}📌 {% endif %}{% if n.priority != 'NORMAL' %}<span class="nb-pri">{{ priorities[n.priority] }}</span>{% endif %}<span class="nb-date">{{ n.publish_at.strftime('%d %B %Y, %I:%M %p') }}</span></div>
+<h2 style="margin:8px 0 10px">{{ n.title }}</h2>
+<div class="nb-body">{{ n.body }}</div>
+{% if n.attachment %}<p style="margin-top:14px"><a class="btn sec" href="/me/notice/{{ n.id }}/file" target="_blank">📎 {{ n.attachment_name }}</a></p>{% endif %}
+<p class="hint" style="margin:14px 0 0">From: {{ n.company.name if n.company else brand.name }}{{ ' · ' ~ n.department.name if n.department }}</p>
+<p><a class="btn sec" href="/me">Back to My page</a></p></div>
+{% endblock %}

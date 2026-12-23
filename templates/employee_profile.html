@@ -62,6 +62,7 @@
 {% for c in components %}<div>{{ c.name }}</div><div>{{ '+' if c.kind == 'ADD' else '-' }} {{ c.value }} <small class="hint">{{ calcs[c.calc] }}</small></div>{% endfor %}{% endif %}
 <div>Overtime</div><div>{{ 'not eligible' if e.ot_eligible is false else 'as per company policy' }}</div>
 <div>Mobile punch</div><div>{{ 'allowed' if e.allow_mobile else 'no' }}</div>
+<div>Location tracking</div><div>{{ 'ON' if e.track_location else 'off' }}{% if 'tracking.manage' in user.perms %} · <a href="/tracking/{{ e.id }}">day route</a> · <a href="/tracking?q={{ e.employee_code|urlencode }}">change</a>{% endif %}</div>
 </div></div>
 </div>
 <div class="grid2">

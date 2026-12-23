@@ -92,6 +92,11 @@ jobs:
       - name: End-to-end test of the installed program
         run: python tests/e2e_installed.py http://127.0.0.1:8585
 
+      - name: Capacity (load) test - many phones and office users at once
+        continue-on-error: true
+        timeout-minutes: 10
+        run: python tests/load_test.py http://127.0.0.1:8585
+
       - name: Update (keep data) must keep everything
         run: |
           $p = Start-Process installer\Output\LailaPayroll_Setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/KEEPDATA=1','/LOG=update-log.txt' -Wait -PassThru

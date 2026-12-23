@@ -23,7 +23,7 @@ from integration.zk_adms import options_response
 from models import (PunchRequest, Company, Department, Employee, Shift, Device, AttendanceLog, DailyAttendance, Holiday, Leave,
                     PayrollAdjustment, PayrollRun, PayrollLine, User, ErrorLog, Role, EmployeeDocument,
                     LeaveType, SpecialHoliday, PayComponent, EmployeeComponent, EmployeeAsset, EmployeeSeparation,
-                    AuditLog, EmployeeChange)
+                    AuditLog, EmployeeChange, Notice, LocationPing)
 from payroll.engine import split_gross
 from reports.excel import (salary_sheet, attendance_month, attendance_day, punches_sheet, first_last_sheet,
                            combined_salary)
@@ -38,6 +38,7 @@ from services import leave as leave_svc, documents as docs, components as comp_s
 from services.datadelete import (wipe_employee as _wipe_employee)
 from services import datadelete as dd  # noqa: F401  (used below)
 from services import assets as asset_svc, letters as letter_svc, changes as change_svc
+from services import notices as notice_svc, tracking as track_svc
 from services.errors import log_error
 from services.photos import save_photo, save_signature, photo_path, bulk_photos
 from integration import generic_import
@@ -4408,6 +4409,203 @@ def audit_page(request: Request, user=Depends(page_user), db: Session = Depends(
     return render(request, "audit.html", user, r=r, q=request.query_params.get("q", ""))
 
 
+# ---------------------------------------------------------------- notice board (office side)
+def _notice_or_404(db, user, nid: int) -> Notice:
+    n = db.get(Notice, nid)
+    if not n:
+        raise HTTPException(404, "Notice not found")
+    if user.get("company_id") and n.company_id != user["company_id"]:
+        raise HTTPException(403, "That notice belongs to another company")
+    return n
+
+
+@app.get("/notices", response_class=HTMLResponse)
+def notices_page(request: Request, edit: int = 0, show: str = "", user=Depends(page_user), db: Session = Depends(get_db)):
+    need(user, "notices.manage")
+    q = select(Notice).order_by(Notice.pinned.desc(), Notice.publish_at.desc())
+    if user.get("company_id"):
+        q = q.where(Notice.company_id == user["company_id"])
+    if show != "all":
+        q = q.where(Notice.active == True)  # noqa: E712
+    rows = list(db.scalars(q.limit(300)))
+    n = _notice_or_404(db, user, edit) if edit else None
+    today = now_local().date()
+    return render(request, "notices.html", user, rows=rows, stats=notice_svc.stats(db, rows), n=n, show=show,
+                  companies=visible_companies(db, user), today=today, now=now_local(),
+                  departments=list(db.scalars(select(Department).order_by(Department.name))),
+                  priorities=notice_svc.PRIORITIES)
+
+
+@app.post("/notices/save")
+async def notices_save(request: Request, user=Depends(page_user), db: Session = Depends(get_db)):
+    need(user, "notices.manage")
+    f = await request.form()
+    nid = int(f.get("notice_id") or 0)
+    n = _notice_or_404(db, user, nid) if nid else Notice(created_by=user["username"])
+    title, body = (f.get("title") or "").strip(), (f.get("body") or "").strip()
+    back = f"/notices?edit={nid}#form" if nid else "/notices#form"
+    if len(title) < 3:
+        return go(back, err="Write a title (at least 3 letters)")
+    try:
+        pub = datetime.fromisoformat(f.get("publish_at")) if f.get("publish_at") else now_local()
+        exp = date.fromisoformat(f.get("expires_on")) if f.get("expires_on") else None
+    except ValueError:
+        return go(back, err="Check the publish time and expiry date")
+    if exp and exp < pub.date():
+        return go(back, err="The expiry date is before the publish date")
+    cid = company_filter(user, f.get("company_id"))
+    did = int(f.get("department_id") or 0) or None
+    n.title, n.body, n.priority = title[:200], body[:20000], f.get("priority") if f.get("priority") in notice_svc.PRIORITIES else "NORMAL"
+    n.company_id, n.department_id, n.pinned = cid, did, bool(f.get("pinned"))
+    n.publish_at, n.expires_on, n.active = pub.replace(second=0, microsecond=0), exp, True
+    if not nid:
+        db.add(n)
+    db.flush()
+    up = f.get("attachment")
+    try:
+        if f.get("remove_file"):
+            notice_svc.remove_file(n)
+        if up is not None and getattr(up, "filename", ""):
+            notice_svc.save_file(n, up.filename, await up.read())
+    except ValueError as exc:
+        db.rollback()
+        return go(back, err=str(exc)[:1].upper() + str(exc)[1:])
+    audit(db, user, "NOTICE_SAVE", f"{'edited' if nid else 'published'} notice #{n.id}: {n.title}", commit=False)
+    db.commit()
+    when = "now" if n.publish_at <= now_local() else f"at {n.publish_at:%d %b %Y %H:%M}"
+    return go("/notices", msg=f"Notice \"{n.title}\" saved - it shows on the phones {when}. "
+                              "The app also sends a phone notification (within about 15 minutes).")
+
+
+@app.post("/notices/{nid}/toggle")
+def notices_toggle(nid: int, user=Depends(page_user), db: Session = Depends(get_db)):
+    need(user, "notices.manage")
+    n = _notice_or_404(db, user, nid)
+    n.active = not n.active
+    audit(db, user, "NOTICE_SAVE", f"notice #{n.id} {'shown again' if n.active else 'taken off the board'}", commit=False)
+    db.commit()
+    return go("/notices", msg="Notice is on the board again" if n.active else "Notice taken off the notice board")
+
+
+@app.post("/notices/{nid}/delete")
+def notices_delete(nid: int, user=Depends(page_user), db: Session = Depends(get_db)):
+    need(user, "notices.manage")
+    n = _notice_or_404(db, user, nid)
+    notice_svc.remove_file(n)
+    from models import NoticeRead
+    db.execute(NoticeRead.__table__.delete().where(NoticeRead.notice_id == n.id))
+    audit(db, user, "NOTICE_DELETE", f"deleted notice #{n.id}: {n.title}", commit=False)
+    db.delete(n)
+    db.commit()
+    return go("/notices", msg="Notice deleted")
+
+
+@app.get("/notices/{nid}", response_class=HTMLResponse)
+def notice_readers_page(request: Request, nid: int, user=Depends(page_user), db: Session = Depends(get_db)):
+    need(user, "notices.manage")
+    n = _notice_or_404(db, user, nid)
+    read, unread = notice_svc.readers(db, n)
+    return render(request, "notice_readers.html", user, n=n, read=read, unread=unread, priorities=notice_svc.PRIORITIES)
+
+
+@app.get("/notices/{nid}/file")
+def notice_file(nid: int, user=Depends(page_user), db: Session = Depends(get_db)):
+    need(user, "notices.manage")
+    n = _notice_or_404(db, user, nid)
+    path = notice_svc.file_path(n)
+    if not path:
+        raise HTTPException(404, "No attachment")
+    return FileResponse(path, filename=n.attachment_name or path.name)
+
+
+# ---------------------------------------------------------------- location tracking (office side)
+@app.get("/tracking", response_class=HTMLResponse)
+def tracking_page(request: Request, q: str = "", company_id: str = "", department_id: str = "", only: str = "",
+                  user=Depends(page_user), db: Session = Depends(get_db)):
+    need(user, "tracking.manage")
+    cid = company_filter(user, company_id)
+    ids = [c.id for c in visible_companies(db, user)]
+    stmt = select(Employee).where(Employee.employment_status == "ACTIVE", Employee.company_id.in_(ids or [0]))
+    if cid:
+        stmt = stmt.where(Employee.company_id == cid)
+    if department_id:
+        stmt = stmt.where(Employee.department_id == int(department_id))
+    if q.strip():
+        like = f"%{q.strip()}%"
+        stmt = stmt.where(or_(Employee.employee_code.ilike(like), Employee.full_name.ilike(like),
+                              Employee.designation.ilike(like)))
+    if only == "on" or not (q.strip() or cid or department_id):
+        stmt = stmt.where(Employee.track_location == True)  # noqa: E712
+    emps = list(db.scalars(stmt.order_by(Employee.employee_code).limit(400)))
+    tracked = list(db.scalars(select(Employee).where(Employee.track_location == True,  # noqa: E712
+                                                     Employee.company_id.in_(ids or [0]))))
+    seen = track_svc.last_seen(db, [e.id for e in emps])
+    hour_ago = now_local() - timedelta(hours=1)
+    recent = sum(1 for p in track_svc.last_seen(db, [e.id for e in tracked]).values() if p.at >= hour_ago)
+    return render(request, "tracking.html", user, emps=emps, seen=seen, tracked_count=len(tracked), q=q, recent=recent,
+                  company_id=cid or "", department_id=department_id, only=only, c=track_svc.conf(db),
+                  day_names=track_svc.DAY_NAMES, now=now_local(), searched=bool(q.strip() or cid or department_id),
+                  companies=visible_companies(db, user),
+                  departments=list(db.scalars(select(Department).order_by(Department.name))))
+
+
+@app.post("/tracking/employees")
+async def tracking_employees(request: Request, user=Depends(page_user), db: Session = Depends(get_db)):
+    """Switch tracking on / off for the employees ticked on the page (only those shown are changed)."""
+    need(user, "tracking.manage")
+    f = await request.form()
+    shown = [int(x) for x in f.getlist("shown") if str(x).isdigit()]
+    on = {int(x) for x in f.getlist("on") if str(x).isdigit()}
+    ids = [c.id for c in visible_companies(db, user)]
+    changed = []
+    for e in db.scalars(select(Employee).where(Employee.id.in_(shown or [0]), Employee.company_id.in_(ids or [0]))):
+        want = e.id in on
+        if bool(e.track_location) != want:
+            e.track_location = want
+            changed.append(f"{e.employee_code} {'ON' if want else 'off'}")
+    if changed:
+        audit(db, user, "TRACKING", "location tracking: " + ", ".join(changed)[:900], commit=False)
+    db.commit()
+    back = f.get("back") or "/tracking"
+    return go(back if back.startswith("/tracking") else "/tracking",
+              msg=f"Tracking changed for {len(changed)} employee(s)" if changed else "Nothing changed")
+
+
+@app.post("/tracking/settings")
+def tracking_settings(interval: int = Form(15), start: str = Form("08:00"), end: str = Form("20:00"),
+                      days: list[str] = Form([]), keep: int = Form(90), user=Depends(page_user),
+                      db: Session = Depends(get_db)):
+    need(user, "tracking.manage")
+    try:
+        track_svc.save_conf(db, interval, start, end, days, keep)
+    except ValueError as exc:
+        return go("/tracking#settings", err=str(exc)[:1].upper() + str(exc)[1:])
+    audit(db, user, "TRACKING", f"tracking hours {start}-{end}, every {interval} min, keep {keep} days")
+    return go("/tracking", msg="Tracking hours saved")
+
+
+@app.get("/tracking/{emp_id}", response_class=HTMLResponse)
+def tracking_route_page(request: Request, emp_id: int, day: str = "", user=Depends(page_user),
+                        db: Session = Depends(get_db)):
+    need(user, "tracking.manage")
+    emp = _emp_or_404(db, user, emp_id)
+    try:
+        d = date.fromisoformat(day) if day else now_local().date()
+    except ValueError:
+        d = now_local().date()
+    pts = track_svc.day_route(db, emp.id, d)
+    first, last = month_bounds(d.year, d.month)
+    punches = db.scalars(select(AttendanceLog).where(
+        AttendanceLog.card_no == emp.card_no, AttendanceLog.punch_time >= datetime.combine(d, time.min),
+        AttendanceLog.punch_time < datetime.combine(d + timedelta(days=1), time.min))
+        .order_by(AttendanceLog.punch_time)).all() if emp.card_no else []
+    return render(request, "tracking_route.html", user, e=emp, d=d, pts=pts, km=track_svc.route_km(pts),
+                  prev=d - timedelta(days=1), nxt=d + timedelta(days=1) if d < now_local().date() else None,
+                  punches=punches, c=track_svc.conf(db),
+                  pts_json=json.dumps([[p.latitude, p.longitude, f"{p.at:%H:%M}", p.accuracy, p.battery]
+                                       for p in pts]))
+
+
 # ---------------------------------------------------------------- mobile attendance
 def mobile_employee(request: Request, db: Session) -> Employee | None:
     token = request.cookies.get(MOBILE_COOKIE)
@@ -4478,7 +4676,28 @@ def me_page(request: Request, user=Depends(page_user), db: Session = Depends(get
                                    .order_by(PayrollRun.year.desc(), PayrollRun.month.desc()).limit(12)).all(),
                   assets=db.scalars(select(EmployeeAsset).where(EmployeeAsset.employee_id == emp.id,
                                                                EmployeeAsset.status == "ISSUED")).all(),
-                  asset_cats=asset_svc.CATEGORIES, notices=change_svc.notices_for(db, emp))
+                  asset_cats=asset_svc.CATEGORIES, notices=change_svc.notices_for(db, emp),
+                  board=notice_svc.for_employee(db, emp), priorities=notice_svc.PRIORITIES)
+
+
+@app.get("/me/notice/{nid:int}", response_class=HTMLResponse)
+def me_notice(request: Request, nid: int, user=Depends(page_user), db: Session = Depends(get_db)):
+    emp = _me(db, user)
+    n = notice_svc.get_for(db, emp, nid)
+    if not n:
+        return go("/me", err="This notice is no longer on the notice board")
+    notice_svc.mark_read(db, n, emp)
+    return render(request, "me_notice.html", user, n=n, priorities=notice_svc.PRIORITIES)
+
+
+@app.get("/me/notice/{nid:int}/file")
+def me_notice_file(nid: int, user=Depends(page_user), db: Session = Depends(get_db)):
+    emp = _me(db, user)
+    n = notice_svc.get_for(db, emp, nid)
+    path = notice_svc.file_path(n) if n else None
+    if not path:
+        raise HTTPException(404, "No attachment")
+    return FileResponse(path, filename=n.attachment_name or path.name)
 
 
 @app.get("/me/photo")
@@ -5007,7 +5226,10 @@ def mobile_page(request: Request, db: Session = Depends(get_db)):
                    my_leave=db.scalars(select(Leave).where(Leave.employee_id == emp.id)
                                        .order_by(Leave.start_date.desc()).limit(12)).all(),
                    labels=leave_svc.STATUS_LABEL, today=now_local().date(), tab=request.query_params.get("tab", ""),
-                   notices=change_svc.notices_for(db, emp),
+                   notices=change_svc.notices_for(db, emp), board=notice_svc.for_employee(db, emp),
+                   track=track_svc.for_phone(db, emp), priorities=notice_svc.PRIORITIES,
+                   device_token=create_token(emp.employee_code, "DEVICE", 24 * 365)
+                   if "LailaPunch" in request.headers.get("user-agent", "") else "",
                    slips=db.execute(select(PayrollLine, PayrollRun).join(PayrollRun, PayrollRun.id == PayrollLine.run_id)
                                     .where(PayrollLine.employee_id == emp.id, PayrollRun.status == "FINAL")
                                     .order_by(PayrollRun.year.desc(), PayrollRun.month.desc()).limit(12)).all())
@@ -5088,6 +5310,82 @@ def _mobile_month(db, emp: Employee, month: str) -> dict:
     return {"att_days": days, "att_sum": _month_summary(db, emp, y, m), "att_title": f"{month_name[m]} {y}",
             "att_prev": f"{prev:%Y-%m}", "att_next": f"{nxt:%Y-%m}" if nxt <= today else "",
             "att_prev_label": f"{prev:%b}", "att_next_label": f"{nxt:%b}"}
+
+
+# ---------------------------------------------------------------- notice board + tracking (phone side)
+def api_employee(request: Request, db: Session) -> Employee | None:
+    """Phone API: the app's long-lived device token (background sync) or the mobile login cookie."""
+    auth = request.headers.get("authorization", "")
+    if auth.lower().startswith("bearer "):
+        try:
+            data = decode_token(auth[7:].strip())
+        except Exception:  # noqa: BLE001
+            return None
+        if data.get("role") not in ("DEVICE", "EMPLOYEE"):
+            return None
+        emp = db.scalar(select(Employee).where(Employee.employee_code == data["sub"]))
+    else:
+        emp = mobile_employee(request, db)
+    return emp if emp and emp.employment_status == "ACTIVE" else None
+
+
+@app.get("/m/api/sync")
+def mobile_sync(request: Request, db: Session = Depends(get_db)):
+    """Called by the app about every 15 minutes: new notices (for phone notifications) and the tracking rule."""
+    emp = api_employee(request, db)
+    if not emp:
+        return JSONResponse({"ok": False, "message": "Please log in again"}, status_code=401)
+    board = notice_svc.for_employee(db, emp)
+    return {"ok": True, "employee": emp.employee_code, "server_time": now_local().isoformat(timespec="seconds"),
+            "unread": sum(1 for _, r in board if not r),
+            "notices": [{"id": n.id, "title": n.title, "text": notice_svc.snippet(n.body, 200), "priority": n.priority,
+                         "read": r, "at": n.publish_at.isoformat(timespec="minutes")} for n, r in board],
+            "tracking": track_svc.for_phone(db, emp)}
+
+
+@app.post("/m/api/location")
+async def mobile_location(request: Request, db: Session = Depends(get_db)):
+    emp = api_employee(request, db)
+    if not emp:
+        return JSONResponse({"ok": False, "message": "Please log in again"}, status_code=401)
+    try:
+        data = await request.json() if "json" in request.headers.get("content-type", "") else dict(await request.form())
+        at = None
+        if data.get("at"):
+            try:
+                at = datetime.fromisoformat(str(data["at"])[:19])
+            except ValueError:
+                at = None
+        battery = data.get("battery")
+        stored, why = track_svc.record(db, emp, float(data["lat"]), float(data["lng"]), float(data.get("accuracy") or 0),
+                                       int(battery) if battery not in (None, "", -1, "-1") else None,
+                                       str(data.get("source") or "APP").upper(), at)
+    except (KeyError, ValueError, TypeError):
+        return JSONResponse({"ok": False, "message": "lat and lng are needed"}, status_code=400)
+    return {"ok": stored, "message": why, "tracking": track_svc.for_phone(db, emp)}
+
+
+@app.get("/m/notice/{nid:int}", response_class=HTMLResponse)
+def mobile_notice(request: Request, nid: int, db: Session = Depends(get_db)):
+    emp = mobile_employee(request, db)
+    if not emp:
+        return go("/m")
+    n = notice_svc.get_for(db, emp, nid)
+    if not n:
+        return go("/m?tab=notices", err="This notice is no longer on the notice board")
+    notice_svc.mark_read(db, n, emp)
+    return render(request, "mobile_notice.html", None, emp=emp, n=n, priorities=notice_svc.PRIORITIES)
+
+
+@app.get("/m/notice/{nid:int}/file")
+def mobile_notice_file(request: Request, nid: int, db: Session = Depends(get_db)):
+    emp = mobile_employee(request, db)
+    n = notice_svc.get_for(db, emp, nid) if emp else None
+    path = notice_svc.file_path(n) if n else None
+    if not path:
+        raise HTTPException(404, "No attachment")
+    return FileResponse(path, media_type=notice_svc.FILE_TYPES.get(path.suffix.lower(), "application/octet-stream"),
+                        filename=n.attachment_name or path.name)
 
 
 @app.post("/m/login")

@@ -1,0 +1,33 @@
+{% extends "base.html" %}{% block title %}Notice board{% endblock %}{% block heading %}Notice board{% endblock %}
+{% block content %}
+<div class="panel"><p class="hint" style="margin:0">A notice shows at the top of the employees' phone home screen (LAILA Punch app and the mobile page) and the app gives a <b>phone notification</b> within about 15 minutes. Send it to everyone, one company or one department. You can see who has read it.</p></div>
+
+<form method="post" action="/notices/save" enctype="multipart/form-data" class="panel" id="form">
+<h3>{{ 'Edit notice' if n else 'New notice' }}</h3>{% if n %}<input type="hidden" name="notice_id" value="{{ n.id }}">{% endif %}
+<div class="form-grid" style="grid-template-columns:2fr 1fr">
+<div><label>Title</label><input name="title" required maxlength="200" value="{{ n.title if n else '' }}" placeholder="e.g. Office closed on 26 March (Independence Day)"></div>
+<div><label>Type</label><select name="priority">{% for k, v in priorities.items() %}<option value="{{ k }}" {{ 'selected' if n and n.priority == k }}>{{ v }}</option>{% endfor %}</select></div>
+</div>
+<div style="margin-top:10px"><label>Notice text</label><textarea name="body" rows="6" style="width:100%" placeholder="Write the notice. Line breaks are kept.">{{ n.body if n else '' }}</textarea></div>
+<div class="form-grid" style="margin-top:10px">
+<div><label>Company</label><select name="company_id">{% if not user.company_id %}<option value="">All companies</option>{% endif %}{% for c in companies %}<option value="{{ c.id }}" {{ 'selected' if n and n.company_id == c.id }}>{{ c.code }} - {{ c.name }}</option>{% endfor %}</select></div>
+<div><label>Department</label><select name="department_id"><option value="">All departments</option>{% for d in departments %}<option value="{{ d.id }}" {{ 'selected' if n and n.department_id == d.id }}>{{ d.name }}</option>{% endfor %}</select></div>
+<div><label>Show from</label><input type="datetime-local" name="publish_at" value="{{ (n.publish_at if n else now).strftime('%Y-%m-%dT%H:%M') }}"></div>
+<div><label>Show until (blank = until taken off)</label><input type="date" name="expires_on" value="{{ n.expires_on if n and n.expires_on else '' }}"></div>
+<div><label>Attachment (PDF / JPG / PNG, max 5 MB)</label><input type="file" name="attachment" accept=".pdf,.jpg,.jpeg,.png">{% if n and n.attachment %}<small class="hint" style="margin:0"><a href="/notices/{{ n.id }}/file" target="_blank">{{ n.attachment_name }}</a> · <label style="display:inline;color:inherit"><input type="checkbox" name="remove_file" value="1"> remove</label></small>{% endif %}</div>
+<div style="display:flex;align-items:flex-end"><label style="display:flex;gap:8px;align-items:center;color:inherit;margin:0 0 10px"><input type="checkbox" name="pinned" value="1" style="width:auto" {{ 'checked' if n and n.pinned }}> 📌 Pin at the top of the board</label></div>
+</div>
+<p style="margin-top:12px"><button>{{ 'Save changes' if n else 'Publish notice' }}</button>{% if n %} <a class="btn sec" href="/notices">Cancel</a>{% endif %}</p>
+</form>
+
+<div class="panel"><div class="cc-head"><h3 style="margin:0">Notices</h3><span class="hint" style="margin:0">{% if show == 'all' %}<a href="/notices">Only active</a>{% else %}<a href="/notices?show=all">Show also the ones taken off</a>{% endif %}</span></div>
+<div class="table-wrap"><table><tr><th>Notice</th><th>For</th><th>Shown</th><th class="num">Read</th><th>Status</th><th></th></tr>
+{% for x in rows %}{% set st = stats[x.id] %}<tr>
+<td style="max-width:420px">{% if x.pinned %}📌 {% endif %}<span class="tag nt-{{ x.priority }}">{{ priorities[x.priority] }}</span> <b>{{ x.title }}</b>{% if x.attachment %} 📎{% endif %}<div class="hint" style="margin:2px 0 0;white-space:normal;max-width:420px">{{ x.body|truncate(110) }}</div></td>
+<td>{{ x.company.code if x.company else 'All companies' }}{{ ' · ' ~ x.department.name if x.department }}</td>
+<td>{{ x.publish_at.strftime('%d %b %Y %H:%M') }}{% if x.expires_on %}<br><small class="hint" style="margin:0">until {{ x.expires_on.strftime('%d %b %Y') }}</small>{% endif %}</td>
+<td class="num"><a href="/notices/{{ x.id }}">{{ st[0] }} / {{ st[1] }}</a><div class="nt-bar"><i style="width:{{ (st[0] * 100 / st[1]) if st[1] else 0 }}%"></i></div></td>
+<td>{% if not x.active %}<span class="tag">Taken off</span>{% elif x.publish_at > now %}<span class="tag DRAFT">Scheduled</span>{% elif x.expires_on and x.expires_on < today %}<span class="tag">Expired</span>{% else %}<span class="tag yes">On the board</span>{% endif %}</td>
+<td><div class="nt-act"><a href="/notices?edit={{ x.id }}#form">Edit</a><form method="post" action="/notices/{{ x.id }}/toggle"><button class="link" style="color:#3b4453">{{ "Take off" if x.active else "Show again" }}</button></form><form method="post" action="/notices/{{ x.id }}/delete" onsubmit="return confirm('Delete this notice for good?')"><button class="link" style="color:#b3261e">Delete</button></form></div></td></tr>
+{% else %}<tr><td colspan="6" class="hint">No notices yet - write the first one above.</td></tr>{% endfor %}</table></div></div>
+{% endblock %}
