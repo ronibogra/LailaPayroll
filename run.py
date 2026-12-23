@@ -59,13 +59,24 @@ def main() -> None:
     from main import app
     from services.maintenance import ensure_certificate, lan_ips
 
+    import faulthandler
+    fault_file = open(DATA_DIR / "logs" / "fault.txt", "a", encoding="utf-8")   # a hard crash leaves a trace here
+    faulthandler.enable(file=fault_file)
+
+    def _loop_error(loop, context) -> None:
+        log.error("event loop: %s", context.get("message"), exc_info=context.get("exception"))
+
+    # many phones at once: answer "busy" (503) instead of piling up work; close idle connections quickly
+    limits = dict(log_config=None, timeout_keep_alive=5, backlog=2048, limit_concurrency=settings.max_connections)
+
     async def serve() -> None:
-        servers = [uvicorn.Server(uvicorn.Config(app, host=settings.host, port=settings.port, log_config=None))]
+        asyncio.get_running_loop().set_exception_handler(_loop_error)
+        servers = [uvicorn.Server(uvicorn.Config(app, host=settings.host, port=settings.port, **limits))]
         try:
             cert, key = ensure_certificate()
             servers.append(uvicorn.Server(uvicorn.Config(app, host=settings.host, port=settings.https_port,
                                                          ssl_certfile=str(cert), ssl_keyfile=str(key),
-                                                         log_config=None)))
+                                                         **limits)))
         except Exception:
             log.exception("HTTPS (mobile punch) not started")
         for ip in lan_ips():

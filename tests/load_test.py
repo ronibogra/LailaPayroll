@@ -26,6 +26,15 @@ def session(pool=400):
     return s
 
 
+def alive(tag):
+    t = time.perf_counter()
+    try:
+        r = requests.get(BASE + "/health", timeout=30)
+        print(f"   health after {tag}: {r.status_code} in {(time.perf_counter() - t) * 1000:.0f} ms", flush=True)
+    except Exception as exc:  # noqa: BLE001
+        print(f"   health after {tag}: NO ANSWER ({type(exc).__name__})", flush=True)
+
+
 def run(name, users, seconds, job):
     """`users` workers repeat `job()` for `seconds`; job returns True when the answer was right."""
     times, errors = [], [0]
@@ -50,6 +59,7 @@ def run(name, users, seconds, job):
     q = statistics.quantiles(times, n=100) if n > 1 else [0] * 99
     print(f"{name:<44} users {users:>4} | {n / took:7.1f} req/s | median {statistics.median(times) * 1000:6.0f} ms"
           f" | 95% {q[94] * 1000:6.0f} ms | max {max(times) * 1000:6.0f} ms | errors {errors[0]}/{n}", flush=True)
+    alive(f"{name} x{users}")
     return n / took, q[94]
 
 
@@ -74,7 +84,7 @@ def main():
     print(f"server: {n_emp}", flush=True)
 
     print("\n--- phones (LAILA Punch app / mobile page) ---", flush=True)
-    for users in (25, 100, 250, 500):
+    for users in (25, 100, 250, 400):
         run("app background sync (notices + tracking)", users, 15,
             lambda: app.get(HTTPS + "/m/api/sync", timeout=60).status_code == 200)
     for users in (50, 200):

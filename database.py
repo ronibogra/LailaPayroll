@@ -4,7 +4,8 @@ from config import settings
 
 
 def make_engine(url: str):
-    kwargs = {"pool_pre_ping": True}
+    # pages open a second short session for the menu badges: enough connections for every worker thread (40)
+    kwargs = {"pool_pre_ping": True, "pool_size": 20, "max_overflow": 60, "pool_timeout": 60}
     if url.startswith("sqlite"):
         kwargs["connect_args"] = {"check_same_thread": False, "timeout": 30}
     elif url.startswith("mssql+pyodbc"):

@@ -49,6 +49,8 @@ class Settings(BaseSettings):
     zk_poll_seconds: int = 300            # ZKTeco-by-IP download interval (reads the machine's whole log)
     backup_keep_days: int = 30            # daily automatic backup of the SQLite database
 
+    max_connections: int = 600            # per listener; more at the same moment get "busy, try again" (503)
+
     # Mobile attendance
     mobile_enabled: bool = True
     max_gps_accuracy_m: int = 100

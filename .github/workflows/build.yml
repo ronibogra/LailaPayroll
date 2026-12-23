@@ -97,6 +97,14 @@ jobs:
         timeout-minutes: 10
         run: python tests/load_test.py http://127.0.0.1:8585
 
+      - name: Server still alive after the load test?
+        if: always()
+        continue-on-error: true
+        run: |
+          try { (Invoke-WebRequest http://127.0.0.1:8585/health -UseBasicParsing -TimeoutSec 20).Content } catch { "HEALTH FAILED: $_" }
+          Get-Process LailaPayroll -ErrorAction SilentlyContinue | Format-Table Id, CPU, WS, Handles, Threads -AutoSize | Out-String
+          Get-ChildItem "$env:ProgramData\LailaPayroll\logs" -ErrorAction SilentlyContinue | ForEach-Object { "=== $($_.Name)"; Get-Content $_.FullName -Tail 80 }
+
       - name: Update (keep data) must keep everything
         run: |
           $p = Start-Process installer\Output\LailaPayroll_Setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/KEEPDATA=1','/LOG=update-log.txt' -Wait -PassThru
