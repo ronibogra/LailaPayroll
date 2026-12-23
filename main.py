@@ -11,6 +11,7 @@ from fastapi import FastAPI, Depends, HTTPException, UploadFile, File, Form, Req
 from fastapi.responses import HTMLResponse, RedirectResponse, Response, JSONResponse, PlainTextResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from starlette.concurrency import run_in_threadpool
 from sqlalchemy import select, func, or_
 from sqlalchemy.orm import Session
 
@@ -2341,15 +2342,20 @@ def zk_handshake(request: Request, SN: str = "", db: Session = Depends(get_db)):
 
 @app.post("/iclock/cdata")
 @app.post("/iclock/cdata.aspx")
-async def zk_upload(request: Request, SN: str = "", table: str = "", db: Session = Depends(get_db)):
+async def zk_upload(request: Request, SN: str = "", table: str = ""):
     if not SN:
         return PlainTextResponse("ERROR: no SN", status_code=400)
-    dev = devices.zk_device(db, SN, request.client.host if request.client else None)
     body = (await request.body()).decode("utf-8", "replace")
-    if table.upper() == "ATTLOG":
-        n, _ = devices.zk_receive(db, dev, body)
-        return PlainTextResponse(f"OK: {n}")
-    return PlainTextResponse("OK")        # OPERLOG, USERINFO, photos... acknowledged, not stored
+    return await run_in_threadpool(_zk_upload, request.client.host if request.client else None, SN, table, body)
+
+
+def _zk_upload(ip: str | None, sn: str, table: str, body: str):
+    with SessionLocal() as db:            # database work in a worker thread, never on the server's main loop
+        dev = devices.zk_device(db, sn, ip)
+        if table.upper() == "ATTLOG":
+            n, _ = devices.zk_receive(db, dev, body)
+            return PlainTextResponse(f"OK: {n}")
+        return PlainTextResponse("OK")    # OPERLOG, USERINFO, photos... acknowledged, not stored
 
 
 @app.get("/iclock/getrequest")
@@ -5344,25 +5350,34 @@ def mobile_sync(request: Request, db: Session = Depends(get_db)):
 
 
 @app.post("/m/api/location")
-async def mobile_location(request: Request, db: Session = Depends(get_db)):
-    emp = api_employee(request, db)
-    if not emp:
-        return JSONResponse({"ok": False, "message": "Please log in again"}, status_code=401)
+async def mobile_location(request: Request):
     try:
         data = await request.json() if "json" in request.headers.get("content-type", "") else dict(await request.form())
-        at = None
-        if data.get("at"):
-            try:
-                at = datetime.fromisoformat(str(data["at"])[:19])
-            except ValueError:
-                at = None
-        battery = data.get("battery")
-        stored, why = track_svc.record(db, emp, float(data["lat"]), float(data["lng"]), float(data.get("accuracy") or 0),
-                                       int(battery) if battery not in (None, "", -1, "-1") else None,
-                                       str(data.get("source") or "APP").upper(), at)
-    except (KeyError, ValueError, TypeError):
-        return JSONResponse({"ok": False, "message": "lat and lng are needed"}, status_code=400)
-    return {"ok": stored, "message": why, "tracking": track_svc.for_phone(db, emp)}
+    except Exception:  # noqa: BLE001
+        data = {}
+    return await run_in_threadpool(_mobile_location, request, data if isinstance(data, dict) else {})
+
+
+def _mobile_location(request: Request, data: dict):
+    with SessionLocal() as db:
+        emp = api_employee(request, db)
+        if not emp:
+            return JSONResponse({"ok": False, "message": "Please log in again"}, status_code=401)
+        try:
+            at = None
+            if data.get("at"):
+                try:
+                    at = datetime.fromisoformat(str(data["at"])[:19])
+                except ValueError:
+                    at = None
+            battery = data.get("battery")
+            stored, why = track_svc.record(db, emp, float(data["lat"]), float(data["lng"]),
+                                           float(data.get("accuracy") or 0),
+                                           int(battery) if battery not in (None, "", -1, "-1") else None,
+                                           str(data.get("source") or "APP").upper(), at)
+        except (KeyError, ValueError, TypeError):
+            return JSONResponse({"ok": False, "message": "lat and lng are needed"}, status_code=400)
+        return {"ok": stored, "message": why, "tracking": track_svc.for_phone(db, emp)}
 
 
 @app.get("/m/notice/{nid:int}", response_class=HTMLResponse)
@@ -5414,19 +5429,25 @@ def mobile_logout():
 
 @app.post("/m/punch")
 async def mobile_punch(request: Request, latitude: float = Form(...), longitude: float = Form(...),
-                       accuracy: float = Form(...), photo: UploadFile | None = File(None),
-                       db: Session = Depends(get_db)):
-    emp = mobile_employee(request, db)
-    if not emp:
-        return JSONResponse({"ok": False, "message": "Please log in again"}, status_code=401)
-    try:
-        log = mobile.punch(db, emp, latitude, longitude, accuracy, client_ip=request.client.host if request.client else None,
-                           photo=await photo.read() if photo is not None else None)
-    except mobile.MobileError as exc:
-        return JSONResponse({"ok": False, "message": str(exc)}, status_code=400)
-    return {"ok": True, "message": f"Punch recorded at {log.punch_time:%I:%M %p}", "time": f"{log.punch_time:%H:%M}",
-            "location": f"{log.latitude:.6f}, {log.longitude:.6f} (±{log.accuracy_m} m) · {log.note}",
-            "map": f"https://maps.google.com/?q={log.latitude:.6f},{log.longitude:.6f}"}
+                       accuracy: float = Form(...), photo: UploadFile | None = File(None)):
+    # the photo is read here; the database work runs in a worker thread, so a busy morning never blocks the server
+    jpeg = await photo.read() if photo is not None else None
+    return await run_in_threadpool(_mobile_punch, request, latitude, longitude, accuracy, jpeg)
+
+
+def _mobile_punch(request: Request, latitude: float, longitude: float, accuracy: float, jpeg: bytes | None):
+    with SessionLocal() as db:
+        emp = mobile_employee(request, db)
+        if not emp:
+            return JSONResponse({"ok": False, "message": "Please log in again"}, status_code=401)
+        try:
+            log = mobile.punch(db, emp, latitude, longitude, accuracy,
+                               client_ip=request.client.host if request.client else None, photo=jpeg)
+        except mobile.MobileError as exc:
+            return JSONResponse({"ok": False, "message": str(exc)}, status_code=400)
+        return {"ok": True, "message": f"Punch recorded at {log.punch_time:%I:%M %p}", "time": f"{log.punch_time:%H:%M}",
+                "location": f"{log.latitude:.6f}, {log.longitude:.6f} (±{log.accuracy_m} m) · {log.note}",
+                "map": f"https://maps.google.com/?q={log.latitude:.6f},{log.longitude:.6f}"}
 
 
 @app.get("/m/payslip/{run_id:int}", response_class=HTMLResponse)
@@ -5508,12 +5529,21 @@ async def mobile_leave(request: Request, db: Session = Depends(get_db)):
 
 
 @app.post("/m/fix")
-async def mobile_fix(request: Request, db: Session = Depends(get_db)):
+async def mobile_fix(request: Request):
     """Employee forgot to punch: asks HR for the missing in / out time of a day (HR approves)."""
+    f = dict(await request.form())
+    return await run_in_threadpool(_mobile_fix, request, f)
+
+
+def _mobile_fix(request: Request, f: dict):
+    with SessionLocal() as db:
+        return _mobile_fix_db(request, f, db)
+
+
+def _mobile_fix_db(request: Request, f: dict, db: Session):
     emp = mobile_employee(request, db)
     if not emp or emp.employment_status != "ACTIVE":
         return go("/m", err="Please log in again")
-    f = await request.form()
     back = f"/m?tab=att&month={str(f.get('day') or '')[:7]}"
     try:
         d = parse_day(str(f.get("day") or ""))
